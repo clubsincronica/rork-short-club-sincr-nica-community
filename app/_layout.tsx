@@ -9,6 +9,10 @@ import { UserProvider } from '@/hooks/user-store';
 import { CalendarProvider } from '@/hooks/calendar-store';
 import { FoodCartProvider } from '@/hooks/food-cart-store';
 import { VendorProvider } from '@/hooks/vendor-store';
+import { ProductsProvider } from '@/hooks/products-store';
+import { ServicesProvider } from '@/hooks/services-store';
+import { NotificationProvider } from '@/hooks/notification-store';
+import { useGlobalSocketConnection } from '@/hooks/useGlobalSocketConnection';
 import CustomSplashScreen from '@/components/SplashScreen';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AppSettingsProvider, useAppSettings } from '@/hooks/app-settings-store';
@@ -54,6 +58,7 @@ const styles = StyleSheet.create({
 });
 
 function RootLayoutNav() {
+  useGlobalSocketConnection();
   const { settings, isLoading } = useAppSettings();
   const router = useRouter();
 
@@ -190,15 +195,21 @@ export default function RootLayout() {
         <AppSettingsProvider>
           <UserProvider>
             <CalendarProvider>
-              <FoodCartProvider>
-                <VendorProvider>
-                  <GestureHandlerRootView style={styles.rootContainer}>
-                    <ThemeProvider value={navTheme}>
-                      <RootLayoutNav />
-                    </ThemeProvider>
-                  </GestureHandlerRootView>
-                </VendorProvider>
-              </FoodCartProvider>
+              <NotificationProvider>
+                <ServicesProvider>
+                  <ProductsProvider>
+                    <FoodCartProvider>
+                      <VendorProvider>
+                        <GestureHandlerRootView style={styles.rootContainer}>
+                          <ThemeProvider value={navTheme}>
+                            <RootLayoutNav />
+                          </ThemeProvider>
+                        </GestureHandlerRootView>
+                      </VendorProvider>
+                    </FoodCartProvider>
+                  </ProductsProvider>
+                </ServicesProvider>
+              </NotificationProvider>
             </CalendarProvider>
           </UserProvider>
         </AppSettingsProvider>
