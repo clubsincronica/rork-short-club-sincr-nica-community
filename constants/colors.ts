@@ -25,7 +25,8 @@ export const Colors = {
   // Texto sobre superficies OSCURAS
   text: '#eef2f7',          // Texto principal
   textLight: '#c9ced8',     // Texto secundario
-  textMuted: '#9fb0bf',     // Texto terciario
+  textSecondary: '#c9ced8', // alias histórico (pantallas traídas de master)
+  textMuted: '#9fb0bf',     // Texto terciario 
   textOnDark: '#eef2f7',
   textOnPrimary: '#ffffff', // Texto sobre primary (blanco)
   background: '#0f1a24',    // Fondo temporada
