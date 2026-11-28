@@ -30,7 +30,8 @@ import {
   User,
   Mail,
   Lock,
-  Globe
+  Globe,
+  Building
 } from 'lucide-react-native';
 import { useUser } from '@/hooks/user-store';
 import { Colors, Gradients } from '@/constants/colors';
@@ -80,6 +81,7 @@ export default function ProfileScreen() {
   
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [signupForm, setSignupForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+  const [authError, setAuthError] = useState<string | null>(null);
   
   const [editedProfile, setEditedProfile] = useState({
     name: currentUser?.name || '',
@@ -96,18 +98,9 @@ export default function ProfileScreen() {
     { id: '2', type: 'card', last4: '5555', brand: 'Mastercard', isDefault: false },
   ]);
 
-  const achievements: Achievement[] = [
-    { id: '1', title: 'Primera Sesión', description: 'Completa tu primera sesión', icon: Star, earned: true, earnedDate: '2024-01-15' },
-    { id: '2', title: 'Sanador Certificado', description: 'Obtén 5 reseñas de 5 estrellas', icon: Trophy, earned: true, earnedDate: '2024-02-20' },
-    { id: '3', title: 'Comunidad Activa', description: 'Participa en 10 eventos', icon: Heart, earned: false },
-    { id: '4', title: 'Maestro del Bienestar', description: 'Completa 50 sesiones', icon: Award, earned: false },
-  ];
+  const achievements: Achievement[] = [];
 
-  const activities: Activity[] = [
-    { id: '1', type: 'booking', title: 'Sesión de Reiki', description: 'Con María González', date: '2024-03-15', icon: Calendar },
-    { id: '2', type: 'review', title: 'Reseña recibida', description: '5 estrellas de Juan Pérez', date: '2024-03-10', icon: Star },
-    { id: '3', type: 'achievement', title: 'Logro desbloqueado', description: 'Sanador Certificado', date: '2024-02-20', icon: Trophy },
-  ];
+  const activities: Activity[] = [];
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -122,54 +115,46 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     if (!loginForm.email || !loginForm.password) {
-      Alert.alert('Error', 'Por favor completa todos los campos');
+      setAuthError('Completá tu email y contraseña.');
       return;
     }
-    login({
-      id: '1',
-      name: 'Usuario Demo',
-      email: loginForm.email,
-      avatar: 'https://i.pravatar.cc/150?img=3',
-      bio: 'Practicante de bienestar holístico',
-      location: 'Madrid, España',
-      joinedDate: new Date().toISOString(),
-      rating: 4.8,
-      reviewCount: 12,
-      verified: true,
-      specialties: ['Reiki', 'Meditación'],
-      interests: ['Yoga', 'Nutrición'],
-    });
-    setIsLoginModalVisible(false);
-    setLoginForm({ email: '', password: '' });
+    setAuthError(null);
+    try {
+      await login({ email: loginForm.email.trim(), password: loginForm.password });
+      setIsLoginModalVisible(false);
+      setLoginForm({ email: '', password: '' });
+    } catch (error: any) {
+      setAuthError(error?.message || 'No pudimos iniciar sesión. Revisá tus datos.');
+    }
   };
 
-  const handleSignup = () => {
+  const handleSignup = async () => {
     if (!signupForm.name || !signupForm.email || !signupForm.password) {
-      Alert.alert('Error', 'Por favor completa todos los campos');
+      setAuthError('Completá nombre, email y contraseña.');
+      return;
+    }
+    if (signupForm.password.length < 8) {
+      setAuthError('La contraseña debe tener al menos 8 caracteres.');
       return;
     }
     if (signupForm.password !== signupForm.confirmPassword) {
-      Alert.alert('Error', 'Las contraseñas no coinciden');
+      setAuthError('Las contraseñas no coinciden.');
       return;
     }
-    login({
-      id: '1',
-      name: signupForm.name,
-      email: signupForm.email,
-      avatar: 'https://i.pravatar.cc/150?img=5',
-      bio: '',
-      location: '',
-      joinedDate: new Date().toISOString(),
-      rating: 0,
-      reviewCount: 0,
-      verified: false,
-      specialties: [],
-      interests: [],
-    });
-    setIsSignupModalVisible(false);
-    setSignupForm({ name: '', email: '', password: '', confirmPassword: '' });
+    setAuthError(null);
+    try {
+      await login({
+        name: signupForm.name.trim(),
+        email: signupForm.email.trim(),
+        password: signupForm.password,
+      });
+      setIsSignupModalVisible(false);
+      setSignupForm({ name: '', email: '', password: '', confirmPassword: '' });
+    } catch (error: any) {
+      setAuthError(error?.message || 'No pudimos crear la cuenta. Intentá de nuevo.');
+    }
   };
 
   const handleAddPaymentMethod = () => {
@@ -208,7 +193,10 @@ export default function ProfileScreen() {
             </Text>
             <TouchableScale 
               style={styles.primaryButton} 
-              onPress={() => setIsLoginModalVisible(true)}
+              onPress={() => {
+                setAuthError(null);
+                setIsLoginModalVisible(true);
+              }}
               testID="login-button"
               accessibilityLabel="Iniciar sesión en tu cuenta"
             >
@@ -216,7 +204,10 @@ export default function ProfileScreen() {
             </TouchableScale>
             <TouchableScale 
               style={styles.secondaryButton}
-              onPress={() => setIsSignupModalVisible(true)}
+              onPress={() => {
+                setAuthError(null);
+                setIsSignupModalVisible(true);
+              }}
               testID="signup-button"
               accessibilityLabel="Crear una nueva cuenta"
             >
@@ -246,6 +237,30 @@ export default function ProfileScreen() {
       subtitle: 'Gestiona tus eventos y citas',
       onPress: () => router.push('/calendar'),
       testId: 'calendar',
+      highlight: true,
+    },
+    {
+      icon: Activity,
+      title: 'Mi Tablero',
+      subtitle: 'Gestiona tus servicios y eventos',
+      onPress: () => router.push('/mi-tablero'),
+      testId: 'mi-tablero',
+      highlight: true,
+    },
+    {
+      icon: Building,
+      title: 'Mis Espacios Co-Work',
+      subtitle: 'Arrienda partes de tu espacio',
+      onPress: () => router.push('/mis-espacios'),
+      testId: 'mis-espacios',
+      highlight: true,
+    },
+    {
+      icon: Calendar,
+      title: 'Mis Reservas',
+      subtitle: 'Consulta y gestiona tus reservas de espacios',
+      onPress: () => router.push('/my-bookings'),
+      testId: 'my-bookings',
       highlight: true,
     },
     {
@@ -412,6 +427,9 @@ export default function ProfileScreen() {
 
           {activeTab === 'activity' ? (
             <View style={styles.activityList}>
+              {activities.length === 0 && (
+                <Text style={styles.activityDescription}>Todavía no tenés actividad registrada.</Text>
+              )}
               {activities.map((activity) => (
                 <View key={activity.id} style={styles.activityItem}>
                   <View style={[styles.activityIcon, activity.type === 'achievement' && styles.activityIconHighlight]}>
@@ -436,6 +454,9 @@ export default function ProfileScreen() {
             </View>
           ) : (
             <View style={styles.achievementGrid}>
+              {achievements.length === 0 && (
+                <Text style={styles.activityDescription}>Todavía no desbloqueaste logros.</Text>
+              )}
               {achievements.map((achievement) => (
                 <View 
                   key={achievement.id} 
@@ -662,6 +683,8 @@ export default function ProfileScreen() {
               <TouchableOpacity style={styles.forgotPassword}>
                 <Text style={styles.forgotPasswordText}>¿Olvidaste tu contraseña?</Text>
               </TouchableOpacity>
+
+              {authError && <Text style={styles.authErrorText}>{authError}</Text>}
             </View>
 
             <TouchableOpacity style={styles.saveButton} onPress={handleLogin}>
@@ -751,6 +774,7 @@ export default function ProfileScreen() {
                   secureTextEntry
                 />
               </View>
+              {authError && <Text style={styles.authErrorText}>{authError}</Text>}
             </ScrollView>
 
             <TouchableOpacity style={styles.saveButton} onPress={handleSignup}>
@@ -1154,6 +1178,14 @@ const styles = StyleSheet.create({
   },
   inputGroup: {
     marginBottom: 20,
+  },
+  authErrorText: {
+    color: Colors.danger,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 4,
+    marginBottom: 8,
+    textAlign: 'center',
   },
   inputLabel: {
     fontSize: 14,

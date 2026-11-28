@@ -1,56 +1,82 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  TextInput,
+  ActivityIndicator,
+  Image,
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MapPin, Navigation, Users, ShoppingBag, Utensils } from 'lucide-react-native';
+import { MapPin, Navigation, Search, Users, RefreshCw, Sparkles } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { Colors } from '@/constants/colors';
-import { allMockUsers, mockServices, mockFoodProviders } from '@/mocks/data';
-import { User, Service, FoodProvider } from '@/types/user';
-import { ServiceCard } from '@/components/ServiceCard';
-import { FoodCard } from '@/components/FoodCard';
-
-
-
-type FilterType = 'all' | 'services' | 'food' | 'users';
+import { User } from '@/types/user';
+import { useUser, normalizeUser } from '@/hooks/user-store';
+import { apiRequest } from '@/utils/api';
 
 interface LocationData {
   latitude: number;
   longitude: number;
 }
 
-interface NearbyItem {
-  id: string;
-  type: 'user' | 'service' | 'food';
-  title: string;
-  subtitle: string;
-  location: string;
-  coordinates: LocationData;
-  distance?: number;
-  data: User | Service | FoodProvider;
+function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371; // km
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export default function NearMeScreen() {
-  const insets = useSafeAreaInsets();
-  const [filter, setFilter] = useState<FilterType>('all');
-  const [userLocation, setUserLocation] = useState<LocationData | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [locationPermission, setLocationPermission] = useState<boolean>(false);
+function userActivities(user: User): string[] {
+  const list = [...(user.specialties || []), ...(user.interests || [])];
+  return Array.from(new Set(list.filter(Boolean)));
+}
 
-  useEffect(() => {
-    requestLocationPermission();
+export default function CommunityScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { currentUser } = useUser();
+
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [activity, setActivity] = useState<string>('all');
+  const [userLocation, setUserLocation] = useState<LocationData | null>(null);
+  const [locationPermission, setLocationPermission] = useState(false);
+  const [locationResolved, setLocationResolved] = useState(false);
+
+  const loadUsers = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      // Directorio público real: todos los usuarios registrados.
+      const data = await apiRequest<any[]>('/api/users');
+      const normalized = (Array.isArray(data) ? data : [])
+        .map(normalizeUser)
+        .filter((user) => Boolean(user.email));
+      setUsers(normalized);
+    } catch (err: any) {
+      if (__DEV__) console.error('Community: no se pudieron cargar los usuarios:', err);
+      setError(err?.message || 'No pudimos cargar la comunidad.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const requestLocationPermission = async () => {
+  const requestLocation = useCallback(async () => {
     try {
       if (Platform.OS === 'web') {
-        // Web geolocation API
-        if ('geolocation' in navigator) {
+        if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
           navigator.geolocation.getCurrentPosition(
             (position) => {
               setUserLocation({
@@ -58,291 +84,278 @@ export default function NearMeScreen() {
                 longitude: position.coords.longitude,
               });
               setLocationPermission(true);
-              setLoading(false);
+              setLocationResolved(true);
             },
             () => {
-              // Use default location (San Francisco)
-              setUserLocation({ latitude: 37.7749, longitude: -122.4194 });
-              setLocationPermission(false);
-              setLoading(false);
-            }
+              setLocationResolved(true);
+            },
+            { timeout: 8000, maximumAge: 60000 }
           );
-        } else {
-          // Fallback location
-          setUserLocation({ latitude: 37.7749, longitude: -122.4194 });
-          setLocationPermission(false);
-          setLoading(false);
+          return;
         }
-      } else {
-        // For native platforms, try to use expo-location
-        try {
-          const Location = await import('expo-location');
-          const { status } = await Location.requestForegroundPermissionsAsync();
-          
-          if (status !== 'granted') {
-            // Use default location
-            setUserLocation({ latitude: 37.7749, longitude: -122.4194 });
-            setLocationPermission(false);
-            setLoading(false);
-            return;
-          }
+        setLocationResolved(true);
+        return;
+      }
 
-          setLocationPermission(true);
-          const location = await Location.getCurrentPositionAsync({});
-          setUserLocation({
-            latitude: location.coords.latitude,
-            longitude: location.coords.longitude,
-          });
-          setLoading(false);
-        } catch {
-          // Use default location
-          setUserLocation({ latitude: 37.7749, longitude: -122.4194 });
-          setLocationPermission(false);
-          setLoading(false);
-        }
+      const Location = await import('expo-location');
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === 'granted') {
+        const location = await Location.getCurrentPositionAsync({});
+        setUserLocation({
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude,
+        });
+        setLocationPermission(true);
       }
     } catch {
-      // Use default location
-      setUserLocation({ latitude: 37.7749, longitude: -122.4194 });
-      setLocationPermission(false);
-      setLoading(false);
+      // Sin ubicación: usamos la del perfil si existe.
+    } finally {
+      setLocationResolved(true);
     }
-  };
+  }, []);
 
-  const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
-    const R = 6371; // Earth's radius in km
-    const dLat = (lat2 - lat1) * (Math.PI / 180);
-    const dLon = (lon2 - lon1) * (Math.PI / 180);
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(lat1 * (Math.PI / 180)) *
-        Math.cos(lat2 * (Math.PI / 180)) *
-        Math.sin(dLon / 2) *
-        Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-  };
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
 
-  const nearbyItems = useMemo(() => {
-    if (!userLocation) return [];
+  useEffect(() => {
+    requestLocation();
+  }, [requestLocation]);
 
-    const items: NearbyItem[] = [];
+  // Fallback: si el navegador no da ubicación, usamos la del perfil.
+  const effectiveLocation = useMemo<LocationData | null>(() => {
+    if (userLocation) return userLocation;
+    if (currentUser?.coordinates) return currentUser.coordinates;
+    return null;
+  }, [userLocation, currentUser?.coordinates]);
 
-    // Add users if filter allows
-    if (filter === 'all' || filter === 'users') {
-      allMockUsers.forEach((user) => {
-        if (user.coordinates && user.isServiceProvider) {
-          const distance = calculateDistance(
-            userLocation.latitude,
-            userLocation.longitude,
-            user.coordinates.latitude,
-            user.coordinates.longitude
-          );
-          items.push({
-            id: `user-${user.id}`,
-            type: 'user',
-            title: user.name,
-            subtitle: user.specialties.join(', '),
-            location: user.location || '',
-            coordinates: user.coordinates,
-            distance,
-            data: user,
-          });
-        }
-      });
-    }
+  const activities = useMemo(() => {
+    const set = new Set<string>();
+    users.forEach((user) => userActivities(user).forEach((item) => set.add(item)));
+    return Array.from(set).sort((a, b) => a.localeCompare(b)).slice(0, 12);
+  }, [users]);
 
-    // Add services if filter allows
-    if (filter === 'all' || filter === 'services') {
-      mockServices.forEach((service) => {
-        if (service.provider.coordinates && !service.isOnline) {
-          const distance = calculateDistance(
-            userLocation.latitude,
-            userLocation.longitude,
-            service.provider.coordinates.latitude,
-            service.provider.coordinates.longitude
-          );
-          items.push({
-            id: `service-${service.id}`,
-            type: 'service',
-            title: service.title,
-            subtitle: `${service.provider.name} • ${service.price}`,
-            location: service.location || '',
-            coordinates: service.provider.coordinates,
-            distance,
-            data: service,
-          });
-        }
-      });
-    }
-
-    // Add food providers if filter allows
-    if (filter === 'all' || filter === 'food') {
-      mockFoodProviders.forEach((food) => {
-        if (food.provider.coordinates) {
-          const distance = calculateDistance(
-            userLocation.latitude,
-            userLocation.longitude,
-            food.provider.coordinates.latitude,
-            food.provider.coordinates.longitude
-          );
-          items.push({
-            id: `food-${food.id}`,
-            type: 'food',
-            title: food.businessName,
-            subtitle: `${food.cuisine.join(', ')} • ${food.provider.name}`,
-            location: food.location,
-            coordinates: food.provider.coordinates,
-            distance,
-            data: food,
-          });
-        }
-      });
-    }
-
-    // Sort by distance
-    items.sort((a, b) => (a.distance || 0) - (b.distance || 0));
-    return items;
-  }, [userLocation, filter]);
-
-  const renderFilterButton = (filterType: FilterType, label: string, IconComponent: React.ComponentType<{ size: number; color: string }>) => (
-    <TouchableOpacity
-      key={filterType}
-      style={[
-        styles.filterButton,
-        filter === filterType && styles.filterButtonActive,
-      ]}
-      onPress={() => setFilter(filterType)}
-    >
-      <View style={styles.filterButtonContent}>
-        <IconComponent size={16} color={filter === filterType ? Colors.white : Colors.text} />
-        <Text
-          style={[
-            styles.filterButtonText,
-            filter === filterType && styles.filterButtonTextActive,
-          ]}
-        >
-          {label}
-        </Text>
-      </View>
-    </TouchableOpacity>
+  const distanceFor = useCallback(
+    (user: User): number | undefined => {
+      if (!effectiveLocation || !user.coordinates) return undefined;
+      return calculateDistance(
+        effectiveLocation.latitude,
+        effectiveLocation.longitude,
+        user.coordinates.latitude,
+        user.coordinates.longitude
+      );
+    },
+    [effectiveLocation]
   );
 
-  const renderListItem = (item: NearbyItem) => {
-    if (item.type === 'service') {
-      return (
-        <ServiceCard
-          key={item.id}
-          service={item.data as Service}
-          onPress={() => {}}
-        />
-      );
-    }
-    
-    if (item.type === 'food') {
-      return (
-        <FoodCard
-          key={item.id}
-          foodProvider={item.data as FoodProvider}
-          onPress={() => {}}
-        />
-      );
-    }
+  const visibleUsers = useMemo(() => {
+    const term = query.trim().toLowerCase();
 
-    // User card
-    const user = item.data as User;
-    return (
-      <TouchableOpacity key={item.id} style={styles.userCard}>
-        <View style={styles.userCardContent}>
-          <View style={styles.userInfo}>
-            <Text style={styles.userName}>{user.name}</Text>
-            <Text style={styles.userSpecialties}>{user.specialties.join(', ')}</Text>
-            <View style={styles.locationRow}>
-              <MapPin size={12} color={Colors.textLight} />
-              <Text style={styles.userLocation}>
-                {user.location}
-                {item.distance && ` • ${item.distance.toFixed(1)} km`}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.userRating}>
-            <Text style={styles.ratingText}>⭐ {user.rating}</Text>
-            <Text style={styles.reviewCount}>({user.reviewCount})</Text>
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
+    const filtered = users.filter((user) => {
+      const matchesActivity =
+        activity === 'all' || userActivities(user).includes(activity);
+      if (!matchesActivity) return false;
+      if (!term) return true;
+
+      const haystack = [
+        user.name,
+        user.location || '',
+        ...userActivities(user),
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return haystack.includes(term);
+    });
+
+    return filtered.sort((a, b) => {
+      const distanceA = distanceFor(a);
+      const distanceB = distanceFor(b);
+      if (distanceA != null && distanceB != null) return distanceA - distanceB;
+      if (distanceA != null) return -1;
+      if (distanceB != null) return 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [users, query, activity, distanceFor]);
+
+  const openProfile = (user: User) => {
+    const distance = distanceFor(user);
+    router.push({
+      pathname: '/user-profile',
+      params: {
+        userId: user.id,
+        userName: user.name,
+        userLocation: user.location || '',
+        distance: distance != null ? distance.toFixed(1) : '',
+      },
+    });
   };
-
-  if (loading) {
-    return (
-      <View style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <Navigation size={48} color={Colors.text} />
-          <Text style={styles.loadingText}>Getting your location...</Text>
-        </View>
-      </View>
-    );
-  }
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>Near Me</Text>
-        <View style={styles.locationInfo}>
-          <MapPin size={16} color={Colors.textLight} />
-          <Text style={styles.locationText}>
-            {locationPermission ? 'Location active' : 'Approximate location'}
+        <View>
+          <Text style={styles.title}>Comunidad</Text>
+          <Text style={styles.subtitle}>
+            {users.length} {users.length === 1 ? 'persona registrada' : 'personas registradas'}
           </Text>
         </View>
+        <TouchableOpacity
+          style={styles.refreshButton}
+          onPress={loadUsers}
+          accessibilityLabel="Recargar comunidad"
+        >
+          <RefreshCw size={18} color={Colors.text} />
+        </TouchableOpacity>
       </View>
 
-      {/* Filters */}
+      <View style={styles.searchContainer}>
+        <Search size={18} color={Colors.textLight} />
+        <TextInput
+          style={styles.searchInput}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Buscar por nombre, actividad o lugar..."
+          placeholderTextColor={Colors.textLight}
+          autoCapitalize="none"
+        />
+      </View>
+
+      {activities.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filtersContainer}
+          contentContainerStyle={styles.filtersContent}
+        >
+          <TouchableOpacity
+            style={[styles.chip, activity === 'all' && styles.chipActive]}
+            onPress={() => setActivity('all')}
+          >
+            <Users size={14} color={activity === 'all' ? Colors.white : Colors.text} />
+            <Text style={[styles.chipText, activity === 'all' && styles.chipTextActive]}>
+              Todos
+            </Text>
+          </TouchableOpacity>
+          {activities.map((item) => (
+            <TouchableOpacity
+              key={item}
+              style={[styles.chip, activity === item && styles.chipActive]}
+              onPress={() => setActivity(item)}
+            >
+              <Sparkles size={14} color={activity === item ? Colors.white : Colors.text} />
+              <Text style={[styles.chipText, activity === item && styles.chipTextActive]}>
+                {item}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+
       <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filtersContainer}
-        contentContainerStyle={styles.filtersContent}
+        style={styles.list}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
       >
-        {renderFilterButton('all', 'All', Navigation)}
-        {renderFilterButton('services', 'Services', ShoppingBag)}
-        {renderFilterButton('food', 'Food', Utensils)}
-        {renderFilterButton('users', 'Providers', Users)}
+        {loading ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator color={Colors.primary} size="large" />
+            <Text style={styles.stateText}>Cargando comunidad...</Text>
+          </View>
+        ) : error ? (
+          <View style={styles.stateContainer}>
+            <Text style={styles.stateTitle}>No pudimos cargar la comunidad</Text>
+            <Text style={styles.stateText}>{error}</Text>
+            <TouchableOpacity style={styles.retryButton} onPress={loadUsers}>
+              <Text style={styles.retryButtonText}>Reintentar</Text>
+            </TouchableOpacity>
+          </View>
+        ) : visibleUsers.length === 0 ? (
+          <View style={styles.stateContainer}>
+            <Users size={44} color={Colors.textLight} />
+            <Text style={styles.stateTitle}>
+              {users.length === 0 ? 'Todavía no hay usuarios' : 'Sin resultados'}
+            </Text>
+            <Text style={styles.stateText}>
+              {users.length === 0
+                ? 'Cuando se registren personas van a aparecer acá.'
+                : 'Probá con otro nombre o quitá el filtro de actividad.'}
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.resultsCount}>
+              {visibleUsers.length} {visibleUsers.length === 1 ? 'resultado' : 'resultados'}
+              {effectiveLocation ? ' · ordenados por cercanía' : ' · ordenados por nombre'}
+            </Text>
+
+            {visibleUsers.map((user) => {
+              const distance = distanceFor(user);
+              const activitiesText = userActivities(user).join(' · ');
+              const initial = (user.name || '?').trim().charAt(0).toUpperCase();
+
+              return (
+                <TouchableOpacity
+                  key={user.id}
+                  style={styles.userCard}
+                  onPress={() => openProfile(user)}
+                  accessibilityLabel={`Ver perfil de ${user.name}`}
+                >
+                  {user.avatar ? (
+                    <Image source={{ uri: user.avatar }} style={styles.avatar} />
+                  ) : (
+                    <View style={styles.avatarFallback}>
+                      <Text style={styles.avatarInitial}>{initial}</Text>
+                    </View>
+                  )}
+
+                  <View style={styles.userInfo}>
+                    <View style={styles.nameRow}>
+                      <Text style={styles.userName} numberOfLines={1}>
+                        {user.name}
+                      </Text>
+                      {user.isServiceProvider && (
+                        <View style={styles.providerBadge}>
+                          <Text style={styles.providerBadgeText}>Anfitrión</Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {activitiesText ? (
+                      <Text style={styles.userActivities} numberOfLines={1}>
+                        {activitiesText}
+                      </Text>
+                    ) : (
+                      <Text style={styles.userActivitiesMuted} numberOfLines={1}>
+                        Miembro de la comunidad
+                      </Text>
+                    )}
+
+                    <View style={styles.locationRow}>
+                      <MapPin size={12} color={Colors.textLight} />
+                      <Text style={styles.userLocation} numberOfLines={1}>
+                        {user.location || 'Ubicación no indicada'}
+                        {distance != null ? ` · ${distance.toFixed(1)} km` : ''}
+                      </Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </>
+        )}
       </ScrollView>
 
-      {/* Content */}
-      <View style={styles.listContainer}>
-        <ScrollView showsVerticalScrollIndicator={false}>
-          <View style={styles.listContent}>
-            {nearbyItems.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Navigation size={48} color={Colors.textLight} />
-                <Text style={styles.emptyStateText}>No nearby services found</Text>
-                <Text style={styles.emptyStateSubtext}>
-                  Try changing filters or checking your location
-                </Text>
-              </View>
-            ) : (
-              <>
-                <Text style={styles.resultsCount}>
-                  {nearbyItems.length} {nearbyItems.length === 1 ? 'result' : 'results'} found
-                </Text>
-                {nearbyItems.map(renderListItem)}
-              </>
-            )}
-          </View>
-        </ScrollView>
-      </View>
-
-      {/* Location permission notice */}
-      {!locationPermission && (
+      {locationResolved && !locationPermission && (
         <View style={styles.permissionNotice}>
+          <Navigation size={16} color={Colors.textOnGold} />
           <Text style={styles.permissionText}>
-            📍 Enable location for more accurate results
+            {effectiveLocation
+              ? 'Usando la ubicación de tu perfil para ordenar por cercanía.'
+              : 'Activá la ubicación para ordenar por cercanía.'}
           </Text>
-          <TouchableOpacity onPress={requestLocationPermission}>
-            <Text style={styles.permissionAction}>Enable</Text>
+          <TouchableOpacity onPress={requestLocation}>
+            <Text style={styles.permissionAction}>Activar</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -353,176 +366,224 @@ export default function NearMeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 16,
-  },
-  loadingText: {
-    fontSize: 16,
-    color: Colors.text,
-    fontWeight: '500',
+    backgroundColor: Colors.background,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: Colors.background,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    fontSize: 26,
+    fontWeight: '700',
     color: Colors.text,
   },
-  locationInfo: {
+  subtitle: {
+    fontSize: 13,
+    color: Colors.textLight,
+    marginTop: 2,
+  },
+  refreshButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 10,
+    marginHorizontal: 20,
+    marginTop: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  locationText: {
-    fontSize: 12,
-    color: Colors.textLight,
-    fontWeight: '500',
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: Colors.text,
   },
   filtersContainer: {
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    maxHeight: 56,
+    marginTop: 12,
   },
   filtersContent: {
     paddingHorizontal: 20,
-    paddingVertical: 12,
     gap: 8,
+    alignItems: 'center',
   },
-  filterButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    marginRight: 8,
-  },
-  filterButtonActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  filterButtonContent: {
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginRight: 8,
   },
-  filterButtonText: {
-    fontSize: 14,
+  chipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  chipText: {
+    fontSize: 13,
     fontWeight: '500',
     color: Colors.text,
   },
-  filterButtonTextActive: {
+  chipTextActive: {
     color: Colors.white,
   },
-  listContainer: {
+  list: {
     flex: 1,
-    backgroundColor: Colors.background,
+    marginTop: 8,
   },
   listContent: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 40,
   },
   resultsCount: {
-    fontSize: 14,
+    fontSize: 13,
     color: Colors.textLight,
-    marginBottom: 16,
+    marginBottom: 12,
     fontWeight: '500',
   },
   userCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  userCardContent: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+  },
+  avatarFallback: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+  },
+  avatarInitial: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: Colors.white,
   },
   userInfo: {
     flex: 1,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   userName: {
     fontSize: 16,
     fontWeight: '600',
     color: Colors.text,
-    marginBottom: 4,
+    flexShrink: 1,
   },
-  userSpecialties: {
-    fontSize: 14,
+  providerBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: Colors.gold,
+  },
+  providerBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textOnGold,
+  },
+  userActivities: {
+    fontSize: 13,
+    color: Colors.text,
+    marginTop: 3,
+  },
+  userActivitiesMuted: {
+    fontSize: 13,
     color: Colors.textLight,
-    marginBottom: 6,
+    marginTop: 3,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    marginTop: 5,
   },
   userLocation: {
     fontSize: 12,
     color: Colors.textLight,
+    flexShrink: 1,
   },
-  userRating: {
-    alignItems: 'flex-end',
-  },
-  ratingText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  reviewCount: {
-    fontSize: 12,
-    color: Colors.textLight,
-  },
-  emptyState: {
+  stateContainer: {
     alignItems: 'center',
     paddingVertical: 60,
+    paddingHorizontal: 24,
+    gap: 10,
   },
-  emptyStateText: {
+  stateTitle: {
     fontSize: 18,
     fontWeight: '600',
     color: Colors.text,
-    marginTop: 16,
+    textAlign: 'center',
   },
-  emptyStateSubtext: {
+  stateText: {
     fontSize: 14,
     color: Colors.textLight,
     textAlign: 'center',
+    lineHeight: 20,
+  },
+  retryButton: {
     marginTop: 8,
-    paddingHorizontal: 40,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: Colors.primary,
+  },
+  retryButtonText: {
+    color: Colors.white,
+    fontWeight: '600',
+    fontSize: 14,
   },
   permissionNotice: {
-    backgroundColor: Colors.accent,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.accent,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   permissionText: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 12,
     color: Colors.textOnGold,
     fontWeight: '500',
-    flex: 1,
   },
   permissionAction: {
-    fontSize: 14,
+    fontSize: 12,
     color: Colors.textOnGold,
-    fontWeight: '600',
+    fontWeight: '700',
     textDecorationLine: 'underline',
   },
 });

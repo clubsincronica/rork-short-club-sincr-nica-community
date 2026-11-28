@@ -43,10 +43,11 @@ const deriveSocketUrlFromHttp = (httpUrl: string) => {
 };
 
 export const getApiBaseUrl = (): string => {
-  // If in development, use local IP
-  if (__DEV__) {
-    // Return your local IP for physical device testing, or localhost for web
-    // Update API_CONFIG.LOCAL_IP at the top of this file if needed
+  // En web (incluido dev) siempre apuntamos al backend deployado: el browser
+  // no tiene acceso a la IP local del telefono.
+  const isWeb = typeof window !== 'undefined' && typeof document !== 'undefined';
+  if (__DEV__ && !isWeb) {
+    // Dev en dispositivo fisico: servidor local
     return `http://${API_CONFIG.LOCAL_IP}:${API_CONFIG.PORT}`;
   }
   // Always use the deployed Render backend URL for all environments

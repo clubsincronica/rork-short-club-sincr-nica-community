@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Star, MapPin, Calendar, Award, ArrowLeft } from '@/components/SmartIcons';
@@ -11,75 +11,8 @@ interface UserProfileViewProps {
   onClose: () => void;
 }
 
-interface MockAnnouncement {
-  id: string;
-  type: 'service' | 'event' | 'product';
-  title: string;
-  description: string;
-  price: string;
-  date?: string;
-  isActive: boolean;
-}
-
-const generateMockAnnouncements = (user: User): MockAnnouncement[] => {
-  const baseAnnouncements: MockAnnouncement[] = [
-    {
-      id: '1',
-      type: 'service',
-      title: 'Sesión de Reiki',
-      description: 'Sanación energética personalizada de 60 minutos',
-      price: '€45',
-      isActive: true,
-    },
-    {
-      id: '2',
-      type: 'event',
-      title: 'Taller de Mindfulness',
-      description: 'Aprende técnicas de meditación y relajación',
-      price: '€25',
-      date: '15 Nov 2024',
-      isActive: true,
-    },
-    {
-      id: '3',
-      type: 'service',
-      title: 'Coaching Personal',
-      description: 'Sesión de coaching para desarrollo personal',
-      price: '€60',
-      isActive: true,
-    },
-  ];
-
-  // Customize based on user specialties
-  if (user.specialties.includes('Sanación con Sonido')) {
-    baseAnnouncements.push({
-      id: '4',
-      type: 'service',
-      title: 'Baño de Sonido',
-      description: 'Experiencia relajante con cuencos tibetanos',
-      price: '€35',
-      isActive: true,
-    });
-  }
-
-  if (user.specialties.includes('Yoga')) {
-    baseAnnouncements.push({
-      id: '5',
-      type: 'event',
-      title: 'Clase de Yoga Matutina',
-      description: 'Hatha Yoga para principiantes',
-      price: '€15',
-      date: 'Lunes y Miércoles',
-      isActive: true,
-    });
-  }
-
-  return baseAnnouncements.slice(0, 4); // Show up to 4 items
-};
-
 export function UserProfileView({ user, onClose }: UserProfileViewProps) {
   const router = useRouter();
-  const mockAnnouncements = generateMockAnnouncements(user);
 
   const handleSendMessageButton = () => {
     // Navigate to messages tab with conversation params
@@ -94,59 +27,12 @@ export function UserProfileView({ user, onClose }: UserProfileViewProps) {
     onClose(); // Close the profile modal
   };
 
-  const handleAnnouncementPress = (announcement: MockAnnouncement) => {
-    Alert.alert(
-      announcement.title,
-      `${announcement.description}\n\nPrecio: ${announcement.price}${announcement.date ? `\nFecha: ${announcement.date}` : ''}`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { 
-          text: announcement.type === 'service' ? 'Reservar' : 
-                announcement.type === 'event' ? 'Apuntarse' : 'Comprar',
-          onPress: () => handleReservation(announcement)
-        }
-      ]
-    );
-  };
-
-  const handleReservation = (announcement: MockAnnouncement) => {
-    const action = announcement.type === 'service' ? 'reserva' : 
-                   announcement.type === 'event' ? 'inscripción' : 'compra';
-    
-    Alert.alert(
-      '¡Perfecto!',
-      `Tu ${action} para "${announcement.title}" ha sido procesada. ${user.name} se pondrá en contacto contigo pronto.`,
-      [
-        { text: 'Enviar Mensaje', onPress: () => handleSendMessage(announcement) },
-        { text: 'OK' }
-      ]
-    );
-  };
-
-  const handleMoreInfo = (announcement: MockAnnouncement) => {
-    Alert.alert(
-      `Información detallada`,
-      `${announcement.title}\n\n${announcement.description}\n\nPrecio: ${announcement.price}\nProveedor: ${user.name}\nUbicación: ${user.location}${announcement.date ? `\nFecha: ${announcement.date}` : ''}\n\nPara más información o consultas específicas, contacta directamente con ${user.name}.`,
-      [
-        { text: 'Contactar', onPress: () => handleSendMessage(announcement) },
-        { text: 'Cerrar' }
-      ]
-    );
-  };
-
-  const handleSendMessage = (announcement: MockAnnouncement) => {
-    Alert.alert(
-      'Mensaje enviado',
-      `Se ha enviado un mensaje a ${user.name} sobre "${announcement.title}". Te responderá pronto.`
-    );
-  };
-
   return (
     <View style={styles.container}>
       <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
         {/* Profile Header */}
         <LinearGradient
-          colors={['#ac8cb3', '#9bdbbf', '#4f8497']}
+          colors={['#16293a', '#2a4c60', '#357188']}
           style={styles.headerGradient}
         >
           <View style={styles.header}>
@@ -154,7 +40,7 @@ export function UserProfileView({ user, onClose }: UserProfileViewProps) {
               style={styles.backButton}
               onPress={onClose}
             >
-              <ArrowLeft size={24} color={Colors.white} />
+              <ArrowLeft size={24} color={Colors.text} />
             </TouchableOpacity>
             
             <View style={styles.profileSection}>
@@ -165,7 +51,7 @@ export function UserProfileView({ user, onClose }: UserProfileViewProps) {
                 />
                 {user.verified && (
                   <View style={styles.verifiedBadge}>
-                    <Award size={16} color={Colors.white} />
+                    <Award size={16} color={Colors.text} />
                   </View>
                 )}
               </View>
@@ -201,73 +87,6 @@ export function UserProfileView({ user, onClose }: UserProfileViewProps) {
                 <View key={index} style={styles.specialtyTag}>
                   <Text style={styles.specialtyText}>{specialty}</Text>
                 </View>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Mi Tablero Público Section */}
-        {user.isServiceProvider && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Mi Tablero Público</Text>
-            <Text style={styles.sectionSubtitle}>Servicios y eventos disponibles</Text>
-            <View style={styles.announcementsGrid}>
-              {mockAnnouncements.map((announcement) => (
-                <TouchableOpacity 
-                  key={announcement.id} 
-                  style={styles.announcementCard}
-                  onPress={() => handleAnnouncementPress(announcement)}
-                >
-                  <View style={styles.announcementHeader}>
-                    <View style={[
-                      styles.announcementTypeIcon,
-                      { backgroundColor: announcement.type === 'service' ? TabThemes.messages.accentColor + '20' 
-                        : announcement.type === 'event' ? Colors.success + '20' 
-                        : Colors.accent + '20' }
-                    ]}>
-                      <Text style={[
-                        styles.announcementTypeText,
-                        { color: announcement.type === 'service' ? TabThemes.messages.accentColor 
-                          : announcement.type === 'event' ? Colors.success 
-                          : Colors.accent }
-                      ]}>
-                        {announcement.type === 'service' ? 'S' : announcement.type === 'event' ? 'E' : 'P'}
-                      </Text>
-                    </View>
-                    <Text style={styles.announcementPrice}>{announcement.price}</Text>
-                  </View>
-                  <Text style={styles.announcementTitle}>{announcement.title}</Text>
-                  <Text style={styles.announcementDescription}>{announcement.description}</Text>
-                  {announcement.date && (
-                    <Text style={styles.announcementDate}>{announcement.date}</Text>
-                  )}
-                  
-                  {/* Action Button */}
-                  <View style={styles.announcementActions}>
-                    <TouchableOpacity 
-                      style={styles.reserveButton}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        handleReservation(announcement);
-                      }}
-                    >
-                      <Text style={styles.reserveButtonText}>
-                        {announcement.type === 'service' ? 'Reservar' : 
-                         announcement.type === 'event' ? 'Apuntarse' : 'Comprar'}
-                      </Text>
-                    </TouchableOpacity>
-                    
-                    <TouchableOpacity 
-                      style={styles.infoButton}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        handleMoreInfo(announcement);
-                      }}
-                    >
-                      <Text style={styles.infoButtonText}>Más Info</Text>
-                    </TouchableOpacity>
-                  </View>
-                </TouchableOpacity>
               ))}
             </View>
           </View>

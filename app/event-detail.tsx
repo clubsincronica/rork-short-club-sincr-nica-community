@@ -59,7 +59,26 @@ export default function EventDetailScreen() {
 
   useEffect(() => {
     loadEventData();
-  }, [params.eventId]);
+    // `events` llega async desde el backend: recargamos cuando cambia.
+  }, [params.eventId, events]);
+
+  // Si el usuario ya tiene una reserva activa para este evento, reflejarlo.
+  useEffect(() => {
+    const eventId = params.eventId as string;
+    if (!eventId) return;
+    const existing = reservations.find(
+      (reservation) =>
+        String(reservation.eventId) === String(eventId) &&
+        reservation.status !== 'cancelled'
+    );
+    if (existing) {
+      setIsRegistered(true);
+      setReservationId(String(existing.id));
+    } else {
+      setIsRegistered(false);
+      setReservationId(null);
+    }
+  }, [reservations, params.eventId]);
 
   const loadEventData = () => {
     try {
@@ -69,7 +88,7 @@ export default function EventDetailScreen() {
       console.log('Event Detail: Loading event with ID:', eventId, 'Name:', eventName);
 
       // Find the real event from calendar store — always match by ID first (string comparison)
-      const realEvent = events.find((e: any) => String(e.id) === String(eventId));
+      const realEvent: any = events.find((e: any) => String(e.id) === String(eventId));
 
       if (realEvent) {
         console.log('Event Detail: ✅ Found real event:', realEvent.title, realEvent.id);
@@ -146,12 +165,16 @@ export default function EventDetailScreen() {
             text: 'Sí, cancelar',
             style: 'destructive',
             onPress: async () => {
-              if (reservationId) {
-                await cancelReservation(reservationId);
+              try {
+                if (reservationId) {
+                  await cancelReservation(reservationId);
+                }
+                setIsRegistered(false);
+                setReservationId(null);
+                Alert.alert('Cancelado', 'Tu inscripción ha sido cancelada.');
+              } catch (error: any) {
+                Alert.alert('Error', error?.message || 'No se pudo cancelar la inscripción.');
               }
-              setIsRegistered(false);
-              setReservationId(null);
-              Alert.alert('Cancelado', 'Tu inscripción ha sido cancelada.');
             }
           }
         ]
@@ -169,12 +192,18 @@ export default function EventDetailScreen() {
             {
               text: 'Inscribir',
               onPress: async () => {
-                const reservation = await createReservation(event.id, attendeeCount, 'free');
-                if (reservation) {
+                try {
+                  const reservation = await createReservation(event.id, attendeeCount, 'free');
+                  if (!reservation) {
+                    Alert.alert('Error', 'No se pudo crear la reserva. Inténtalo de nuevo.');
+                    return;
+                  }
                   setIsRegistered(true);
-                  setReservationId(reservation.id);
+                  setReservationId(String(reservation.id));
                   Alert.alert('¡Inscrito!', 'Te has inscrito exitosamente al evento.');
                   router.push('/calendar');
+                } catch (error: any) {
+                  Alert.alert('Error', error?.message || 'No se pudo completar la inscripción.');
                 }
               }
             }

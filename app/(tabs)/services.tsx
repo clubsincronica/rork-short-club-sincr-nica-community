@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Star, Calendar, DollarSign, Users, ShoppingCart, Bell, MessageSquare, Clock, CreditCard, ChevronRight, Package, TrendingUp, AlertCircle, CheckCircle, Plus, QrCode } from 'lucide-react-native';
+import { Star, Calendar, DollarSign, Users, ShoppingCart, Bell, MessageSquare, Clock, CreditCard, ChevronRight, Package, TrendingUp, AlertCircle, CheckCircle, Plus, QrCode, Building } from 'lucide-react-native';
 import { useUser } from '@/hooks/user-store';
 import { useCalendar } from '@/hooks/calendar-store';
-import { mockServices } from '@/mocks/data';
 import { Colors } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
 
@@ -18,8 +17,6 @@ export default function ServicesScreen() {
   const { events, userEvents, upcomingEvents } = useCalendar();
   const [activeSection, setActiveSection] = useState<ServiceSection>('overview');
 
-  // Mock user's services (in real app, this would come from API)
-  const userServices = mockServices.filter(service => service.providerId === currentUser?.id);
 
   // Calculate real stats from calendar events
   const stats = {
@@ -103,6 +100,21 @@ export default function ServicesScreen() {
         {renderSectionButton('cart', <ShoppingCart size={24} color={Colors.accent} />, 'Carrito y Pagos', '2 items - $340', false)}
         {renderSectionButton('followup', <MessageSquare size={24} color={Colors.accentLight} />, 'Seguimiento', '2 clientes para contactar', false)}
         {renderSectionButton('notifications', <Bell size={24} color={Colors.warning} />, 'Notificaciones', '2 nuevas notificaciones', true)}
+
+        <TouchableOpacity
+          style={styles.sectionButton}
+          onPress={() => router.push('/mis-espacios')}
+          testID="section-mis-espacios"
+        >
+          <View style={styles.sectionIcon}>
+            <Building size={24} color={Colors.accent} />
+          </View>
+          <View style={styles.sectionInfo}>
+            <Text style={styles.sectionButtonTitle}>Mis Espacios Co-Work</Text>
+            <Text style={styles.sectionButtonSubtitle}>Arrienda partes de tu espacio</Text>
+          </View>
+          <ChevronRight size={20} color={Colors.textLight} />
+        </TouchableOpacity>
       </View>
 
       <View style={styles.recentActivity}>

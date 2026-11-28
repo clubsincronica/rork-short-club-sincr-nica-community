@@ -61,3 +61,11 @@ export const Gradients = {
   galaxy: ['#16293a', '#357188', '#5d7d88'] as const,
   constellation: ['rgba(22, 41, 58, 0.8)', 'rgba(29, 62, 75, 0.4)', 'rgba(53, 113, 136, 0.2)'] as const,
 };
+
+export const TabThemes = {
+  services: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#fdae93' },
+  food: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#8f8b80' },
+  messages: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#afc6fe' },
+  profile: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#f4c542' },
+  nearMe: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#99eef5' },
+};

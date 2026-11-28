@@ -2,46 +2,21 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Search, MessageCircle, Phone, Video, MoreHorizontal } from 'lucide-react-native';
-import { mockUsers } from '@/mocks/data';
+import { User } from '@/types/user';
 import { Colors } from '@/constants/colors';
 
 
 
 interface MockConversation {
   id: string;
-  participant: typeof mockUsers[0];
+  participant: User;
   lastMessage: string;
   timestamp: string;
   unreadCount: number;
   isOnline: boolean;
 }
 
-const mockConversations: MockConversation[] = [
-  {
-    id: '1',
-    participant: mockUsers[0],
-    lastMessage: '¡Gracias por la increíble sesión de Reiki! Me siento mucho mejor.',
-    timestamp: 'hace 2m',
-    unreadCount: 2,
-    isOnline: true,
-  },
-  {
-    id: '2',
-    participant: mockUsers[1],
-    lastMessage: 'Esperando con ansias nuestra sesión de coaching mañana a las 3 PM.',
-    timestamp: 'hace 1h',
-    unreadCount: 0,
-    isOnline: true,
-  },
-  {
-    id: '3',
-    participant: mockUsers[2],
-    lastMessage: '¡El baño de sonido fue increíble! ¿Podemos programar otro?',
-    timestamp: 'hace 3h',
-    unreadCount: 1,
-    isOnline: false,
-  },
-];
+const mockConversations: MockConversation[] = [];
 
 export default function MessagesScreen() {
   const insets = useSafeAreaInsets();
@@ -54,6 +29,12 @@ export default function MessagesScreen() {
 
   const renderConversationList = () => (
     <ScrollView style={styles.conversationsList} showsVerticalScrollIndicator={false}>
+      {filteredConversations.length === 0 && (
+        <View style={styles.emptyState}>
+          <MessageCircle size={32} color={Colors.textLight} />
+          <Text style={styles.emptyStateText}>Todavía no tenés conversaciones.</Text>
+        </View>
+      )}
       {filteredConversations.map((conversation) => (
         <TouchableOpacity
           key={conversation.id}
@@ -224,6 +205,17 @@ export default function MessagesScreen() {
 }
 
 const styles = StyleSheet.create({
+  emptyState: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 24,
+  },
+  emptyStateText: {
+    color: Colors.textLight,
+    fontSize: 14,
+    textAlign: 'center',
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

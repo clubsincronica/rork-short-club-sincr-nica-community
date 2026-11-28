@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, TextInput } from 'react-native';
+import { View, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Search, Filter } from 'lucide-react-native';
 import { ServiceCard } from '@/components/ServiceCard';
@@ -16,6 +16,7 @@ import { ServiceCategory } from '@/types/user';
 import { Colors } from '@/constants/colors';
 import { useCalendar } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
+import { useRouter } from 'expo-router';
 
 type ViewMode = 'services' | 'lodging' | 'food';
 
@@ -23,6 +24,7 @@ export default function DiscoverScreen() {
   const insets = useSafeAreaInsets();
   const { upcomingEvents } = useCalendar();
   const { currentUser } = useUser();
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | 'all'>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('services');
@@ -172,7 +174,17 @@ export default function DiscoverScreen() {
         <View style={styles.content}>
           <OnTodayBoard 
             events={upcomingEvents} 
-            onEventPress={() => {}}
+            onEventPress={event => {
+              if (!currentUser) {
+                Alert.alert('Iniciar sesión', 'Necesitás iniciar sesión para reservar un evento.');
+                router.push('/login');
+                return;
+              }
+              router.push({
+                pathname: '/event-detail',
+                params: { eventId: event.id, eventName: event.title },
+              });
+            }}
           />
 
           {viewMode === 'services' && (

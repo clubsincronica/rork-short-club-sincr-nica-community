@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { CLUB_OWNER_EMAIL, CLUB_PROVIDER_ID } from '@/constants/club';
 import {
   View,
   Text,
@@ -158,6 +159,9 @@ export default function CalendarScreen() {
       maxParticipants: eventForm.maxParticipants,
       price: eventForm.price,
       tags: eventForm.tags.split(',').map(t => t.trim()).filter(t => t),
+    }).catch((error: any) => {
+      Alert.alert('Error', error?.message || 'No se pudo crear el evento.');
+      return null;
     });
 
     if (newEvent) {
@@ -182,6 +186,9 @@ export default function CalendarScreen() {
       maxParticipants: eventForm.maxParticipants,
       price: eventForm.price,
       tags: eventForm.tags.split(',').map(t => t.trim()).filter(t => t),
+    }).catch((error: any) => {
+      Alert.alert('Error', error?.message || 'No se pudo actualizar el evento.');
+      return null;
     });
 
     setIsEventModalVisible(false);
@@ -200,8 +207,12 @@ export default function CalendarScreen() {
           text: 'Eliminar',
           style: 'destructive',
           onPress: async () => {
-            await deleteEvent(eventId);
-            Alert.alert('Éxito', 'Evento eliminado.');
+            try {
+              await deleteEvent(eventId);
+              Alert.alert('Éxito', 'Evento eliminado.');
+            } catch (error: any) {
+              Alert.alert('Error', error?.message || 'No se pudo eliminar el evento.');
+            }
           },
         },
       ]
@@ -229,10 +240,14 @@ export default function CalendarScreen() {
         {
           text: 'Pagar',
           onPress: async () => {
-            const reservations = await checkoutCart('credit-card');
-            if (reservations) {
-              setIsCartModalVisible(false);
-              Alert.alert('Éxito', 'Reservas confirmadas. Te enviaremos los detalles por email.');
+            try {
+              const reservations = await checkoutCart('credit-card');
+              if (reservations) {
+                setIsCartModalVisible(false);
+                Alert.alert('Éxito', 'Reservas confirmadas. Te enviaremos los detalles por email.');
+              }
+            } catch (error: any) {
+              Alert.alert('Error', error?.message || 'No se pudieron confirmar las reservas.');
             }
           },
         },
@@ -315,7 +330,8 @@ export default function CalendarScreen() {
   };
 
   const renderEvent = ({ item }: { item: CalendarEvent }) => {
-    const isMyEvent = currentUser?.id === item.providerId;
+    const isClubOwner = (currentUser?.email || '').toLowerCase() === CLUB_OWNER_EMAIL;
+    const isMyEvent = currentUser?.id === item.providerId || (isClubOwner && item.providerId === CLUB_PROVIDER_ID);
     const hasReservation = userReservations.some(r => r.eventId === item.id && r.status !== 'cancelled');
     const availableSpots = item.maxParticipants - item.currentParticipants;
 

@@ -9,7 +9,6 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -24,6 +23,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [formError, setFormError] = useState<string | null>(null);
 
   const validateForm = () => {
     const newErrors: { email?: string; password?: string } = {};
@@ -36,8 +36,8 @@ export default function LoginScreen() {
     
     if (!password) {
       newErrors.password = 'Password is required';
-    } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+    } else if (password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters';
     }
     
     setErrors(newErrors);
@@ -46,27 +46,14 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!validateForm()) return;
-    
-    try {
-      console.log('Attempting login with email:', email);
-      await login({ email, password });
-      console.log('Login successful, navigating to tabs');
-      router.replace('/discover');
-    } catch (error) {
-      console.error('Login error:', error);
-      Alert.alert('Login Failed', 'Please check your credentials and try again.');
-    }
-  };
+    setFormError(null);
 
-  const handleTestLogin = async () => {
     try {
-      console.log('Attempting test login');
-      await login({ email: 'test@example.com' });
-      console.log('Test login successful, navigating to tabs');
+      await login({ email: email.trim(), password });
       router.replace('/discover');
-    } catch (error) {
-      console.error('Test login error:', error);
-      Alert.alert('Login Failed', 'An error occurred. Please try again.');
+    } catch (error: any) {
+      // El backend responde 401 (credenciales) o 400 (validación).
+      setFormError(error?.message || 'No pudimos iniciar sesión. Intentá de nuevo.');
     }
   };
 
@@ -145,6 +132,12 @@ export default function LoginScreen() {
               {errors.password && <Text style={styles.errorText}>{errors.password}</Text>}
             </View>
 
+            {formError && (
+              <View style={styles.formErrorBox}>
+                <Text style={styles.formErrorText}>{formError}</Text>
+              </View>
+            )}
+
             <TouchableOpacity style={styles.forgotPassword}>
               <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
             </TouchableOpacity>
@@ -162,20 +155,6 @@ export default function LoginScreen() {
               )}
             </TouchableOpacity>
 
-            <View style={styles.divider}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>OR</Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            <TouchableOpacity
-              style={styles.testLoginButton}
-              onPress={handleTestLogin}
-              disabled={isLoginLoading}
-              testID="test-login-button"
-            >
-              <Text style={styles.testLoginButtonText}>Continue with Test Account</Text>
-            </TouchableOpacity>
           </View>
 
           <View style={styles.footer}>
@@ -260,6 +239,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 4,
     marginLeft: 16,
+  },
+  formErrorBox: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.danger,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+  },
+  formErrorText: {
+    color: Colors.danger,
+    fontSize: 14,
+    lineHeight: 20,
   },
   forgotPassword: {
     alignSelf: 'flex-end',

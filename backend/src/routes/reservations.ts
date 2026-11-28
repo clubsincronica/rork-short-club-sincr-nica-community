@@ -84,8 +84,17 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
         // IDOR Check
         const reservation = await ReservationModel.getReservationById(id);
         if (!reservation) return res.status(404).json({ error: 'Reservation not found' });
-        if (reservation.provider_id !== req.user.userId && req.user.role !== 'admin') {
+
+        const isProvider = reservation.provider_id === req.user.userId;
+        const isOwner = reservation.user_id === req.user.userId;
+        const isAdmin = req.user.role === 'admin';
+
+        if (!isProvider && !isOwner && !isAdmin) {
             return res.status(403).json({ error: 'Forbidden: You do not own this reservation' });
+        }
+        // Un usuario solo puede cancelar su propia reserva; no puede confirmarla ni cambiarla a otro estado.
+        if (!isProvider && !isAdmin && status !== 'cancelled') {
+            return res.status(403).json({ error: 'Forbidden: users can only cancel their own reservations' });
         }
 
         await ReservationModel.updateReservationStatus(id, status, paymentStatus);

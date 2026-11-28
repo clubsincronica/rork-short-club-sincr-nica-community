@@ -15,6 +15,7 @@ const PRODUCTION_DEFAULTS = [
   'https://clubsincronica.app',
   'https://www.clubsincronica.app',
   'https://rork.com',
+  'https://clubsincronica-beta-testing--fx2a3l1d06.expo.app',
 ];
 
 export function parseOrigins(raw?: string | null): string[] {

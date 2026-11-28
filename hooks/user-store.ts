@@ -3,60 +3,78 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect, useMemo } from 'react';
 import { User, PaymentMethod, UserPreferences } from '@/types/user';
-import { mockUsers } from '@/mocks/data';
+import { apiRequest, AUTH_TOKEN_KEY } from '@/utils/api';
 
-// Backend URL for production (Render) — used by web view only
-const BACKEND_URL = 'https://clubsincronica-backend.onrender.com';
+export interface LoginInput {
+  email: string;
+  password?: string;
+  name?: string;
+}
 
-// Detect if currently on web platform (Expo web)
-const isWebPlatform = (() => {
-  try {
-    const hostname = window?.location?.hostname || '';
-    // Web: localhost con puerto (localhost:8081) o IP o dominio con punto
-    const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1';
-    const hasDot = hostname.includes('.') || isLocalhost;
-    return typeof window !== 'undefined' && hasDot;
-  } catch (e) { return false; }
-})();
-
-// Generic API caller for web platform
-async function apiFetch(endpoint, options = {}) {
-  try {
-    const res = await fetch(`${BACKEND_URL}${endpoint}`, {
-      method: options.method || 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options.headers || {}),
-      },
-      body: options.body ? JSON.stringify(options.body) : undefined,
-      credentials: 'include',  // Allow cookies/auth to pass
-    });
-    if (!res.ok) {
-      const e = await res.text();
-      throw new Error(`Backend error ${res.status}: ${e}`);
-    }
-    return await res.json();
-  } catch (err) {
-    if (__DEV__) console.error('apiFetch error:', err.message);
-    return null;
+/**
+ * El backend guarda `services`/`interests` como JSON. Los aceptamos como array,
+ * JSON string o lista separada por comas y devolvemos siempre string[].
+ */
+function toStringList(value: any): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => (typeof item === 'string' ? item : item?.name))
+      .filter((item): item is string => Boolean(item));
   }
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      return toStringList(JSON.parse(value));
+    } catch {
+      return value
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
+/**
+ * El backend devuelve columnas de Postgres (`is_host`, `created_at`, ...).
+ * Acá las normalizamos al shape que usa el front.
+ */
+export function normalizeUser(raw: any): User {
+  const role = String(raw?.role || '').toLowerCase();
+  const isServiceProvider = Boolean(
+    raw?.isServiceProvider ??
+      raw?.isHost ??
+      raw?.is_host ??
+      ['provider', 'admin', 'superuser', 'host'].includes(role)
+  );
+  const specialties = toStringList(raw?.specialties);
+  const services = toStringList(raw?.services);
+
+  return {
+    id: String(raw?.id ?? ''),
+    name: raw?.name || 'Usuario',
+    email: raw?.email || '',
+    avatar: raw?.avatar || undefined,
+    bio: raw?.bio || undefined,
+    location: raw?.location || undefined,
+    coordinates:
+      raw?.latitude != null && raw?.longitude != null
+        ? { latitude: Number(raw.latitude), longitude: Number(raw.longitude) }
+        : undefined,
+    phone: raw?.phone || undefined,
+    specialties: specialties.length > 0 ? specialties : services,
+    interests: toStringList(raw?.interests),
+    isServiceProvider,
+    rating: Number(raw?.rating ?? 0),
+    reviewCount: Number(raw?.reviewCount ?? raw?.review_count ?? 0),
+    joinedDate: raw?.joinedDate || raw?.created_at || '',
+    verified: Boolean(raw?.verified ?? false),
+    created_at: raw?.created_at,
+    updated_at: raw?.updated_at,
+  };
 }
 
 export const [UserProvider, useUser] = createContextHook(() => {
-  // Check if we're in a preview environment
-  const isPreview = (() => {
-    try {
-      return typeof window !== 'undefined' && (
-        window.location?.hostname?.includes('rork') || 
-        window.location?.hostname?.includes('localhost') ||
-        window.location?.hostname?.includes('expo.dev')
-      );
-    } catch (error) {
-      return false;
-    }
-  })();
-
-  const [currentUser, setCurrentUser] = useState<User | null>(isPreview ? mockUsers[0] : null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [preferences, setPreferences] = useState<UserPreferences>({
     notifications: true,
@@ -71,8 +89,13 @@ export const [UserProvider, useUser] = createContextHook(() => {
     queryKey: ['currentUser'],
     queryFn: async () => {
       const stored = await AsyncStorage.getItem('currentUser');
-      return stored ? JSON.parse(stored) : null;
-    }
+      if (!stored) return null;
+      try {
+        return normalizeUser(JSON.parse(stored));
+      } catch {
+        return null;
+      }
+    },
   });
 
   const paymentMethodsQuery = useQuery({
@@ -80,136 +103,67 @@ export const [UserProvider, useUser] = createContextHook(() => {
     queryFn: async () => {
       const stored = await AsyncStorage.getItem('paymentMethods');
       return stored ? JSON.parse(stored) : [];
-    }
+    },
   });
 
   const preferencesQuery = useQuery({
     queryKey: ['userPreferences'],
     queryFn: async () => {
       const stored = await AsyncStorage.getItem('userPreferences');
-      return stored ? JSON.parse(stored) : {
-        notifications: true,
-        newsletter: false,
-        language: 'es',
-        theme: 'light',
-        autoBooking: false,
-      };
-    }
+      return stored
+        ? JSON.parse(stored)
+        : {
+            notifications: true,
+            newsletter: false,
+            language: 'es',
+            theme: 'light',
+            autoBooking: false,
+          };
+    },
   });
 
   const loginMutation = useMutation({
-    mutationFn: async (userData: { email: string; password?: string } | User) => {
-      if (__DEV__) {
-        console.log('Login mutation called with:', 'id' in userData ? 'User object' : userData.email);
-      }
-      // En modo web (Expo web), consultar el backend real en Render
-      if (isWebPlatform) {
-        try {
-          const data = await apiFetch('/api/auth', {
-            method: 'POST',
-            body: { email: userData.email, password: userData.password },
-          });
-          // El backend responde el envoltorio { user, token, isNewUser };
-          // tolerar también un usuario "pelado" por si cambia el contrato.
-          const user = data?.user ?? data;
-          if (!user || !user.email) throw new Error('User not found from backend');
-          // Persistir el JWT para futuras llamadas autenticadas
-          if (data?.token) await AsyncStorage.setItem('authToken', data.token);
-          // Guardar en AsyncStorage también para persistencia local
-          await AsyncStorage.setItem('currentUser', JSON.stringify(user));
-          // Cargar payment methods from backend si vienen, si no, mocks
-          const pms = user.paymentMethods || [
-            {
-              id: '1',
-              type: 'card',
-              last4: '4242',
-              brand: 'Visa',
-              expiryMonth: 12,
-              expiryYear: 2025,
-              isDefault: true,
-            },
-            {
-              id: '2',
-              type: 'card',
-              last4: '5555',
-              brand: 'Mastercard',
-              expiryMonth: 6,
-              expiryYear: 2024,
-              isDefault: false,
-            },
-          ];
-          await AsyncStorage.setItem('paymentMethods', JSON.stringify(pms));
-          return { user, paymentMethods: pms };
-        } catch (err) {
-          // backend falló → NO caemos a mocks silenciosos.
-          // En producción mostraríamos un mensaje al usuario; en dev lo registramos.
-          if (__DEV__) console.error('Backend login error, falling back to mocks:', err.message);
-          // Retornamos null para indicar que el login no pudo completarse desde el backend
-          return { user: null, paymentMethods: [] };
-        }
-      }
-      // Modo nativo (móvil APK): usar mocks locales como antes
-      const user = 'id' in userData ? userData : (mockUsers.find(u => u.email === userData.email) || mockUsers[0]);
-      if (__DEV__) {
-        console.log('User to login:', user.email);
-      }
+    mutationFn: async (input: LoginInput | User) => {
+      const email = (input as LoginInput).email;
+      const password = (input as LoginInput).password;
+      const name = (input as LoginInput).name;
+
+      if (!email) throw new Error('El email es obligatorio.');
+
+      // POST /api/auth devuelve { user, token, isNewUser }.
+      // Los errores del backend (401 credenciales, 400 validación) se propagan.
+      const data = await apiRequest<any>('/api/auth', {
+        method: 'POST',
+        body: { email, password: password || undefined, name: name || undefined },
+      });
+
+      const user = normalizeUser(data?.user ?? data);
+      if (!user.email) throw new Error('El servidor devolvió un usuario inválido.');
+
+      if (data?.token) await AsyncStorage.setItem(AUTH_TOKEN_KEY, data.token);
       await AsyncStorage.setItem('currentUser', JSON.stringify(user));
-      
-      // Load mock payment methods for testing
-      const mockPaymentMethods: PaymentMethod[] = [
-        {
-          id: '1',
-          type: 'card',
-          last4: '4242',
-          brand: 'Visa',
-          expiryMonth: 12,
-          expiryYear: 2025,
-          isDefault: true,
-        },
-        {
-          id: '2',
-          type: 'card',
-          last4: '5555',
-          brand: 'Mastercard',
-          expiryMonth: 6,
-          expiryYear: 2024,
-          isDefault: false,
-        },
-      ];
-      await AsyncStorage.setItem('paymentMethods', JSON.stringify(mockPaymentMethods));
-      
-      return { user, paymentMethods: mockPaymentMethods };
+
+      const pms: PaymentMethod[] = [];
+      await AsyncStorage.setItem('paymentMethods', JSON.stringify(pms));
+
+      return { user, paymentMethods: pms };
     },
     onSuccess: ({ user, paymentMethods }) => {
-      if (__DEV__) {
-        console.log('Login successful, updating state for:', user?.email || 'null user');
-      }
-      // Solo actualizar estado si hay usuario válido
-      if (user) {
-        setCurrentUser(user);
-        setPaymentMethods(paymentMethods);
-        queryClient.setQueryData(['currentUser'], user);
-        queryClient.setQueryData(['paymentMethods'], paymentMethods);
-      } else {
-        // Login falló (backend caído, credenciales inválidas): limpiar y mostrar error
-        setCurrentUser(null);
-        setPaymentMethods([]);
-        queryClient.setQueryData(['currentUser'], null);
-        queryClient.setQueryData(['paymentMethods'], []);
-        if (__DEV__) console.error('Login failed — no user returned from auth backend');
-      }
+      setCurrentUser(user);
+      setPaymentMethods(paymentMethods);
+      queryClient.setQueryData(['currentUser'], user);
+      queryClient.setQueryData(['paymentMethods'], paymentMethods);
     },
     onError: (error) => {
-      if (__DEV__) {
-        console.error('Login mutation error:', error);
-      }
-    }
+      if (__DEV__) console.error('Login failed:', error);
+    },
   });
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
       await AsyncStorage.removeItem('currentUser');
       await AsyncStorage.removeItem('paymentMethods');
+      await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
       return null;
     },
     onSuccess: () => {
@@ -217,20 +171,39 @@ export const [UserProvider, useUser] = createContextHook(() => {
       setPaymentMethods([]);
       queryClient.setQueryData(['currentUser'], null);
       queryClient.setQueryData(['paymentMethods'], []);
-    }
+    },
   });
 
   const updateProfileMutation = useMutation({
     mutationFn: async (updates: Partial<User>) => {
-      if (!currentUser) throw new Error('No user logged in');
-      const updatedUser = { ...currentUser, ...updates };
+      if (!currentUser) throw new Error('No hay usuario logueado');
+      const updatedUser = normalizeUser({ ...currentUser, ...updates });
+
+      // Best effort: si el backend falla, conservamos el cambio local.
+      try {
+        await apiRequest(`/api/users/${currentUser.id}`, {
+          method: 'PUT',
+          auth: true,
+          body: {
+            name: updatedUser.name,
+            bio: updatedUser.bio,
+            location: updatedUser.location,
+            avatar: updatedUser.avatar,
+            interests: updatedUser.interests,
+            isHost: updatedUser.isServiceProvider,
+          },
+        });
+      } catch (error) {
+        if (__DEV__) console.warn('No se pudo guardar el perfil en el backend:', error);
+      }
+
       await AsyncStorage.setItem('currentUser', JSON.stringify(updatedUser));
       return updatedUser;
     },
     onSuccess: (user) => {
       setCurrentUser(user);
       queryClient.setQueryData(['currentUser'], user);
-    }
+    },
   });
 
   const updatePreferencesMutation = useMutation({
@@ -242,7 +215,7 @@ export const [UserProvider, useUser] = createContextHook(() => {
     onSuccess: (prefs) => {
       setPreferences(prefs);
       queryClient.setQueryData(['userPreferences'], prefs);
-    }
+    },
   });
 
   const addPaymentMethodMutation = useMutation({
@@ -258,24 +231,24 @@ export const [UserProvider, useUser] = createContextHook(() => {
     onSuccess: (methods) => {
       setPaymentMethods(methods);
       queryClient.setQueryData(['paymentMethods'], methods);
-    }
+    },
   });
 
   const removePaymentMethodMutation = useMutation({
     mutationFn: async (methodId: string) => {
-      const updatedMethods = paymentMethods.filter(m => m.id !== methodId);
+      const updatedMethods = paymentMethods.filter((m) => m.id !== methodId);
       await AsyncStorage.setItem('paymentMethods', JSON.stringify(updatedMethods));
       return updatedMethods;
     },
     onSuccess: (methods) => {
       setPaymentMethods(methods);
       queryClient.setQueryData(['paymentMethods'], methods);
-    }
+    },
   });
 
   const setDefaultPaymentMethodMutation = useMutation({
     mutationFn: async (methodId: string) => {
-      const updatedMethods = paymentMethods.map(m => ({
+      const updatedMethods = paymentMethods.map((m) => ({
         ...m,
         isDefault: m.id === methodId,
       }));
@@ -285,7 +258,7 @@ export const [UserProvider, useUser] = createContextHook(() => {
     onSuccess: (methods) => {
       setPaymentMethods(methods);
       queryClient.setQueryData(['paymentMethods'], methods);
-    }
+    },
   });
 
   useEffect(() => {
@@ -306,32 +279,35 @@ export const [UserProvider, useUser] = createContextHook(() => {
     }
   }, [preferencesQuery.data]);
 
-  return useMemo(() => ({
-    currentUser,
-    paymentMethods,
-    preferences,
-    isLoading: userQuery.isLoading,
-    login: loginMutation.mutateAsync,
-    logout: logoutMutation.mutate,
-    updateProfile: updateProfileMutation.mutate,
-    updateUser: updateProfileMutation.mutate,
-    updatePreferences: updatePreferencesMutation.mutate,
-    addPaymentMethod: addPaymentMethodMutation.mutate,
-    removePaymentMethod: removePaymentMethodMutation.mutate,
-    setDefaultPaymentMethod: setDefaultPaymentMethodMutation.mutate,
-    isLoginLoading: loginMutation.isPending,
-  }), [
-    currentUser, 
-    paymentMethods, 
-    preferences,
-    userQuery.isLoading, 
-    loginMutation.mutateAsync, 
-    logoutMutation.mutate, 
-    updateProfileMutation.mutate, 
-    updatePreferencesMutation.mutate,
-    addPaymentMethodMutation.mutate,
-    removePaymentMethodMutation.mutate,
-    setDefaultPaymentMethodMutation.mutate,
-    loginMutation.isPending
-  ]);
+  return useMemo(
+    () => ({
+      currentUser,
+      paymentMethods,
+      preferences,
+      isLoading: userQuery.isLoading,
+      login: loginMutation.mutateAsync,
+      logout: logoutMutation.mutate,
+      updateProfile: updateProfileMutation.mutate,
+      updateUser: updateProfileMutation.mutate,
+      updatePreferences: updatePreferencesMutation.mutate,
+      addPaymentMethod: addPaymentMethodMutation.mutate,
+      removePaymentMethod: removePaymentMethodMutation.mutate,
+      setDefaultPaymentMethod: setDefaultPaymentMethodMutation.mutate,
+      isLoginLoading: loginMutation.isPending,
+    }),
+    [
+      currentUser,
+      paymentMethods,
+      preferences,
+      userQuery.isLoading,
+      loginMutation.mutateAsync,
+      logoutMutation.mutate,
+      updateProfileMutation.mutate,
+      updatePreferencesMutation.mutate,
+      addPaymentMethodMutation.mutate,
+      removePaymentMethodMutation.mutate,
+      setDefaultPaymentMethodMutation.mutate,
+      loginMutation.isPending,
+    ]
+  );
 });

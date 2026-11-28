@@ -9,14 +9,12 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Mail, Lock, Eye, EyeOff, User } from 'lucide-react-native';
 import { useUser } from '@/hooks/user-store';
 import { Colors } from '@/constants/colors';
-import { User as UserType } from '@/types/user';
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -56,8 +54,8 @@ export default function SignupScreen() {
     
     if (!password) {
       newErrors.password = 'Password is required';
-    } else if (password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
+    } else if (password.length < 8) {
+      newErrors.password = 'Password must be at least 8 characters';
     }
     
     if (!confirmPassword) {
@@ -72,33 +70,15 @@ export default function SignupScreen() {
 
   const handleSignup = async () => {
     if (!validateForm()) return;
-    
-    const newUser: UserType = {
-      id: Date.now().toString(),
-      name,
-      email,
-      avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random`,
-      phone: '',
-      specialties: [],
-      isServiceProvider: false,
-      rating: 0,
-      reviewCount: 0,
-      joinedDate: new Date().toISOString(),
-      verified: false,
-    };
-    
+
     try {
-      console.log('Creating new account for:', email);
-      await login(newUser);
-      console.log('Signup successful, navigating to tabs');
-      Alert.alert(
-        'Welcome!',
-        'Your account has been created successfully.',
-        [{ text: 'OK', onPress: () => router.replace('/discover') }]
-      );
-    } catch (error) {
-      console.error('Signup error:', error);
-      Alert.alert('Signup Failed', 'Please try again later.');
+      await login({ name: name.trim(), email: email.trim(), password });
+      router.replace('/discover');
+    } catch (error: any) {
+      setErrors({
+        ...errors,
+        password: error?.message || 'No pudimos crear la cuenta. Intentá de nuevo.',
+      });
     }
   };
 

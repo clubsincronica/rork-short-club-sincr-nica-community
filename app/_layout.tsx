@@ -17,6 +17,10 @@ import CustomSplashScreen from '@/components/SplashScreen';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AppSettingsProvider, useAppSettings } from '@/hooks/app-settings-store';
 import { Colors } from '@/constants/colors';
+import { installWebAlert } from '@/utils/alert-web';
+
+// En web, Alert.alert es un no-op: lo reemplazamos antes de renderizar nada.
+installWebAlert();
 
 SplashScreen.preventAutoHideAsync();
 
