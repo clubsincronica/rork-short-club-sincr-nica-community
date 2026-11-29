@@ -91,8 +91,8 @@ export async function initializeDatabase() {
       // columna. Los queries de services/lodging filtran por status y en Postgres
       // prod fallaban con: column s.status does not exist (HTTP 500 en la tab).
       try {
-        await pgClient.query(ALTER TABLE services ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active');
-        await pgClient.query(ALTER TABLE lodging ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active');
+        await pgClient.query(`ALTER TABLE services ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active'`);
+        await pgClient.query(`ALTER TABLE lodging ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active'`);
         console.log('services/lodging status columns ensured');
       } catch (e) {
         console.log('services/lodging status columns check passed');
