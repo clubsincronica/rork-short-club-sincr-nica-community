@@ -109,24 +109,40 @@ npx eas whoami                            # club_sincronica
   (`marketplace_fee` / `appFeeAmount`).
 - Las cuentas del club se elevan a `superuser` en cada boot del backend
   (`backend/src/config/club-admin.ts`) → la tab Admin puede configurar la comisión.
+- El rol se resuelve **desde la DB** en las rutas protegidas
+  (`backend/src/middleware/roles.ts`): la promoción aplica al instante, sin
+  necesidad de volver a iniciar sesión.
+- **Comisión configurada en 3%** (`commission_rate = 0.03`) vía
+  `PUT /api/admin/settings`. Se cambia desde la tab **Admin → Configuración de
+  Plataforma** o por API:
+  ```bash
+  curl -X PUT https://clubsincronica-backend.onrender.com/api/admin/settings \
+    -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{"commission_rate":0.03}'
+  ```
 
 ### Variables que hay que corregir en Render (¡importante!)
 | Variable | Valor actual (mal) | Valor correcto |
 |---|---|---|
-| `MERCADOPAGO_REDIRECT_URI` | `https://rork-short-club-sincr-nica-community-production.up.railway.app/api/oauth/mp/callback` | `https://clubsincronica-backend.onrender.com/api/oauth/mp/callback` |
-| `MERCADOPAGO_SUCCESS_REDIRECT` | `https://clubsincronica.app/mp-connected` (ese dominio no resuelve) | `https://clubsincronica-beta-testing.expo.app/mp-connected` |
+| `MERCADOPAGO_REDIRECT_URI` | `https://rork-short-club-sincr-nica-community-production.up.railway.app/api/oauth/mp/callback` (Railway **no existe más**: "Application not found") | `https://clubsincronica-backend.onrender.com/api/oauth/mp/callback` |
+| `MERCADOPAGO_SUCCESS_REDIRECT` | `https://clubsincronica.app/mp-connected` (ese dominio no resuelve en DNS) | `https://clubsincronica-beta-testing.expo.app/mp-connected` |
 
 > `clubsincronica.app` **no existe en DNS** → nunca lo uses como redirect.
+>
+> El `redirect_uri` **tiene que coincidir EXACTAMENTE** con el callback
+> registrado en el panel de MercadoPago (App ID `6012549352137566`). Hay que
+> actualizarlo también del lado de MercadoPago, no solo en Render.
+>
+> Comosafety net, el backend ahora deriva el `redirect_uri` del propio host
+> cuando la env var falta, y devuelve al origin de la app (vía `state`) en vez
+> de a un dominio muerto.
 
-### Cambiar la comisión (3%)
-1. Loguearse de nuevo (para que el JWT traiga `role: superuser`).
-2. Tab **Admin** → "Configuración de Plataforma" → `3.00` → Guardar.
-   O por API:
-   ```bash
-   curl -X PUT https://clubsincronica-backend.onrender.com/api/admin/settings \
-     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-     -d '{"commission_rate":0.03}'
-   ```
+### MercadoPago en la app
+- La pantalla **Métodos de Pago** (`/payment-methods`) tiene la sección
+  **"Cobrar con MercadoPago"**: muestra el estado de la vinculación y abre el
+  OAuth de MercadoPago (la app marketplace) para recibir pagos.
+- El backend expone: `GET /api/oauth/mp/status`, `GET /api/oauth/mp/connect`,
+  `DELETE /api/oauth/mp/disconnect`, `GET /api/oauth/mp/callback`.
 
 ### OJO: el checkout de *eventos* no cobra
 `createReservation(eventId, spots, 'free' | 'pending')` → la reserva queda con
@@ -135,6 +151,12 @@ npx eas whoami                            # club_sincronica
 para el checkout de productos/carrito. Si querés cobrar la reserva de eventos
 con MP, hay que developedarlo (usar `/api/payments/mercadopago/create-preference`
 con el `bookingId` de la reserva).
+
+## Método de Cobro (cuentas bancarias)
+- Pantalla: `/bank-accounts`, accesible desde **Perfil → Método de Cobro**.
+- Guarda contra `/api/users/me/bank-accounts` (Postgres, tabla `bank_accounts`).
+- Permite varias cuentas con % de reparto (total ≤ 100 %). Primera cuenta = primaria.
+- `country_code` = `AR`; los campos son CBU/alias (21-22 dígitos), no IBAN.
 
 ## Backlog técnico (no bloquea la web)
 

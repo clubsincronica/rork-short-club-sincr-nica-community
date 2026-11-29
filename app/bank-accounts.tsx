@@ -291,20 +291,20 @@ export default function BankAccountsManagement() {
                   style={styles.input}
                   defaultValue={formData.bankName}
                   onChangeText={(text: string) => updateFormField('bankName', text)}
-                  placeholder="Ej: BBVA, Santander, CaixaBank"
+                  placeholder="Ej: Banco Nación, Santander Río"
                   placeholderTextColor={Colors.textLight}
                 />
               </View>
 
               {/* Account Number */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Número de Cuenta / IBAN *</Text>
-                <Text style={styles.inputHelper}>Tu número de cuenta bancaria o IBAN</Text>
+                <Text style={styles.inputLabel}>CBU o Alias *</Text>
+                <Text style={styles.inputHelper}>Tu CBU (22 dígitos) o alias de cuenta</Text>
                 <TextInput
                   style={styles.input}
                   defaultValue={formData.accountNumber}
                   onChangeText={(text: string) => updateFormField('accountNumber', text)}
-                  placeholder="Ej: ES00 0000 0000 0000"
+                  placeholder="Ej: 2850590940090418135201"
                   placeholderTextColor={Colors.textLight}
                   autoCapitalize="characters"
                 />

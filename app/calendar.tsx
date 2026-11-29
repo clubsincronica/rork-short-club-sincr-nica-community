@@ -429,6 +429,10 @@ export default function CalendarScreen() {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.text} />
+        <Text style={styles.loadingText}>Conectando con el servidor…</Text>
+        <Text style={styles.loadingHint}>
+          Si tarda, es que el servidor se está despertando. Recargá en un momento.
+        </Text>
       </View>
     );
   }
@@ -947,6 +951,21 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 32,
+    gap: 8,
+  },
+  loadingText: {
+    color: Colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  loadingHint: {
+    color: Colors.textLight,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
   },
   header: {
     paddingBottom: 20,

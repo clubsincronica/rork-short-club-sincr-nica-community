@@ -100,6 +100,17 @@ export async function initializeDatabase() {
         console.log('services/lodging status columns check passed');
       }
 
+      // Migration: columnas que el script `migrate-add-roles.ts` no crea.
+      // Si la tabla se creó con ese script, `CREATE TABLE IF NOT EXISTS` no
+      // las agrega y los INSERT fallan con "column ... does not exist".
+      try {
+        await pgClient.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS metadata TEXT`);
+        await pgClient.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS currency TEXT DEFAULT 'ARS'`);
+        console.log('transactions columns ensured');
+      } catch (e) {
+        console.log('transactions columns check passed');
+      }
+
       // Las cuentas del club se elevan a superuser para que la tab Admin
       // (stats, usuarios, % de ganancia) pueda usarse. Idempotente.
       try {
@@ -297,6 +308,21 @@ export async function initializeDatabase() {
           updated_at TIMESTAMP DEFAULT NOW()
         )
       `);
+
+      // Migration: `bank_accounts` se creó originalmente con el script
+      // `migrate-add-roles.ts`, que NO incluía `percentage` ni `nickname`.
+      // Como `CREATE TABLE IF NOT EXISTS` no agrega columnas a una tabla ya
+      // existente, en prod faltaban y el alta de cuentas bancarias devolvía
+      // HTTP 500 ("column percentage does not exist").
+      try {
+        await pgClient.query(`ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS percentage INTEGER DEFAULT 0`);
+        await pgClient.query(`ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS nickname TEXT`);
+        await pgClient.query(`ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS bank_name TEXT`);
+        await pgClient.query(`ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS country_code TEXT DEFAULT 'AR'`);
+        console.log('bank_accounts columns ensured');
+      } catch (e) {
+        console.log('bank_accounts columns check passed');
+      }
 
       await pgClient.query(`
         CREATE TABLE IF NOT EXISTS transactions (

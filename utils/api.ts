@@ -58,15 +58,28 @@ export async function apiRequest<T = any>(
   }
 
   let response: Response;
+  // Render en plan free se "duerme": el primer request puede tardar 30-60 s.
+  // Con timeout devolvemos un error claro en vez de quedarnos colgados.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 90000);
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
     });
   } catch (error) {
     if (__DEV__) console.error('apiRequest network error:', path, error);
-    throw new ApiError('No pudimos conectar con el servidor. Revisá tu conexión.', 0);
+    const aborted = (error as any)?.name === 'AbortError';
+    throw new ApiError(
+      aborted
+        ? 'El servidor tardó demasiado en responder. Probá de nuevo en un momento.'
+        : 'No pudimos conectar con el servidor. Revisá tu conexión.',
+      0
+    );
+  } finally {
+    clearTimeout(timeout);
   }
 
   const raw = await response.text();
