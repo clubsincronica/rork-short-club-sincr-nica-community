@@ -2,6 +2,7 @@
 import initSqlJs, { Database } from 'sql.js';
 import fs from 'fs';
 import path from 'path';
+import { CLUB_SUPERUSER_EMAILS } from '../config/club-admin';
 
 // Helper function to convert row array to object (used by SQL.js)
 function rowToObject(columns: string[], values: any[]): any {
@@ -102,7 +103,6 @@ export async function initializeDatabase() {
       // Las cuentas del club se elevan a superuser para que la tab Admin
       // (stats, usuarios, % de ganancia) pueda usarse. Idempotente.
       try {
-        const { CLUB_SUPERUSER_EMAILS } = await import('../config/club-admin');
         const promoted = await pgClient.query(
           `UPDATE users SET role = 'superuser', updated_at = NOW()
            WHERE email = ANY($1) AND role IS DISTINCT FROM 'superuser'
