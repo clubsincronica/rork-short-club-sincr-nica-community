@@ -1125,7 +1125,7 @@ const styles = StyleSheet.create({
   bookBtnText: { color: Colors.white, fontWeight: '800', fontSize: 15 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalContent: {
-    backgroundColor: Colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    backgroundColor: Colors.panel, borderTopLeftRadius: 24, borderTopRightRadius: 24,
     padding: 24,
   },
   modalTitle: { fontSize: 20, fontWeight: '800', color: Colors.text, marginBottom: 20 },

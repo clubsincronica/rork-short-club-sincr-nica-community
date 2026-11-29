@@ -31,7 +31,8 @@ import {
   Mail,
   Lock,
   Globe,
-  Building
+  Building,
+  Wallet
 } from 'lucide-react-native';
 import { useUser } from '@/hooks/user-store';
 import { Colors, Gradients } from '@/constants/colors';
@@ -293,6 +294,14 @@ export default function ProfileScreen() {
       subtitle: 'Gestiona tarjetas y facturación',
       onPress: () => setIsPaymentModalVisible(true),
       testId: 'payment-methods',
+    },
+    {
+      icon: Wallet,
+      title: 'Método de Cobro',
+      subtitle: 'Dónde recibís las ganancias de tus ventas',
+      onPress: () => router.push('/bank-accounts'),
+      testId: 'bank-accounts',
+      highlight: true,
     },
     {
       icon: Bell,
@@ -1165,7 +1174,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.panel,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '90%',

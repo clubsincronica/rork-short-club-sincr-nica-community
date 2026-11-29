@@ -1369,7 +1369,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.panel,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '90%',
@@ -1413,6 +1413,7 @@ const styles = StyleSheet.create({
     padding: 12,
     fontSize: 16,
     color: Colors.text,
+    backgroundColor: Colors.panelElevated,
   },
   textArea: {
     minHeight: 100,
@@ -1425,6 +1426,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     marginRight: 8,
+    backgroundColor: Colors.panelElevated,
   },
   categoryChipActive: {
     backgroundColor: Colors.primary,

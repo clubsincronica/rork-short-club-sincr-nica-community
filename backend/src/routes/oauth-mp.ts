@@ -7,23 +7,66 @@ const router = express.Router();
 const MP_AUTH_BASE = 'https://auth.mercadopago.com/authorization';
 const MP_TOKEN_URL = 'https://api.mercadopago.com/oauth/token';
 
+const CALLBACK_PATH = '/api/oauth/mp/callback';
+
+/**
+ * Resuelve el `redirect_uri` del OAuth de MercadoPago.
+ *
+ * Tiene que coincidir EXACTAMENTE con el callback registrado en el panel de
+ * MercadoPago, así que la fuente de verdad es `MERCADOPAGO_REDIRECT_URI`.
+ * Si no está seteado, lo derivamos del host de la request (el propio API),
+ * que en prod es `clubsincronica-backend.onrender.com`.
+ */
+function resolveRedirectUri(req: Request): string {
+  const fromEnv = process.env.MERCADOPAGO_REDIRECT_URI;
+  if (fromEnv) return fromEnv;
+
+  const host = req.get('host');
+  const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
+  return `${proto}://${host}${CALLBACK_PATH}`;
+}
+
+/**
+ * Destino final tras vincular la cuenta. Preferimos el origin que pasó el
+ * front (via `state`) porque el redirect de MercadoPago es un GET de browser
+ * y no siempre manda Referer.
+ */
+function resolveSuccessUrl(stateOrigin: string | undefined): string {
+  const fromEnv = process.env.MERCADOPAGO_SUCCESS_REDIRECT;
+
+  // Un origin explícito del front manda sobre el env (evita dominios muertos).
+  if (stateOrigin && /^https?:\/\/[^/]+$/.test(stateOrigin)) {
+    return `${stateOrigin}/mp-connected`;
+  }
+
+  if (fromEnv && /^https?:\/\/[^/]+$/.test(fromEnv)) {
+    return fromEnv.endsWith('/mp-connected') ? fromEnv : `${fromEnv}/mp-connected`;
+  }
+
+  return 'https://clubsincronica-beta-testing.expo.app/mp-connected';
+}
+
 // ─── GET /api/oauth/mp/connect ────────────────────────────────────────────────
 // Vendor calls this (authenticated). Returns the MP authorization URL.
 // The frontend opens it in a browser/WebView.
 router.get('/connect', authenticateJWT, (req: any, res: Response) => {
   const appId = process.env.MERCADOPAGO_APP_ID;
-  const redirectUri = process.env.MERCADOPAGO_REDIRECT_URI;
+  const redirectUri = resolveRedirectUri(req);
 
-  if (!appId || !redirectUri) {
-    return res.status(500).json({ error: 'MERCADOPAGO_APP_ID and MERCADOPAGO_REDIRECT_URI must be set in environment variables.' });
+  if (!appId) {
+    return res.status(500).json({ error: 'MERCADOPAGO_APP_ID must be set in environment variables.' });
   }
 
-  // `state` carries the vendor's user ID so the callback knows who to update
-  const state = Buffer.from(JSON.stringify({ userId: req.user.userId })).toString('base64url');
+  // `state` carries the vendor's user ID so the callback knows who to update,
+  // más el origin del front para poder volver a la app al terminar.
+  const requestedOrigin = (req.query?.origin as string) || req.get('origin') || '';
+  const state = Buffer.from(
+    JSON.stringify({ userId: req.user.userId, origin: requestedOrigin })
+  ).toString('base64url');
 
   const url = `${MP_AUTH_BASE}?response_type=code&client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`;
 
-  res.json({ url });
+  res.json({ url, redirect_uri: redirectUri });
 });
 
 // ─── GET /api/oauth/mp/callback ───────────────────────────────────────────────
@@ -41,20 +84,22 @@ router.get('/callback', async (req: Request, res: Response) => {
   }
 
   let userId: number;
+  let stateOrigin: string | undefined;
   try {
     const decoded = JSON.parse(Buffer.from(state, 'base64url').toString());
     userId = parseInt(decoded.userId, 10);
     if (!userId || isNaN(userId)) throw new Error('invalid userId');
+    stateOrigin = typeof decoded.origin === 'string' ? decoded.origin : undefined;
   } catch {
     return res.status(400).json({ error: 'Invalid state parameter' });
   }
 
   const clientId = process.env.MERCADOPAGO_APP_ID;
   const clientSecret = process.env.MERCADOPAGO_CLIENT_SECRET;
-  const redirectUri = process.env.MERCADOPAGO_REDIRECT_URI;
+  const redirectUri = resolveRedirectUri(req);
 
-  if (!clientId || !clientSecret || !redirectUri) {
-    return res.status(500).json({ error: 'MERCADOPAGO_APP_ID, MERCADOPAGO_CLIENT_SECRET and MERCADOPAGO_REDIRECT_URI must be set.' });
+  if (!clientId || !clientSecret) {
+    return res.status(500).json({ error: 'MERCADOPAGO_APP_ID and MERCADOPAGO_CLIENT_SECRET must be set.' });
   }
 
   try {
@@ -91,8 +136,9 @@ router.get('/callback', async (req: Request, res: Response) => {
       [access_token, refresh_token ?? null, expiresAt, userId]
     );
 
-    // Redirect to a success deep-link / page the mobile app can detect via WebView nav
-    const successUrl = process.env.MERCADOPAGO_SUCCESS_REDIRECT || 'https://clubsincronica.app/mp-connected';
+    // Redirect to a success page in the app (la web /mp-connected).
+    const successUrl = resolveSuccessUrl(stateOrigin);
+    console.log(`MP OAuth OK → user ${userId} → redirect ${successUrl}`);
     res.redirect(successUrl);
   } catch (err: any) {
     console.error('MP OAuth callback error:', err);

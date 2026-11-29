@@ -22,6 +22,11 @@ export const Colors = {
   surfaceStrong: 'rgba(255, 255, 255, 0.13)',
   surfaceLight: 'rgba(255, 255, 255, 0.14)', // alias histórico
   surfaceBorder: 'rgba(255, 255, 255, 0.18)',
+  // Paneles opacos: para modales/hojas donde el texto debe leerse bien.
+  // `Colors.surface` es 8% de blanco: sirve para tarjetas sobre el gradiente,
+  // pero como fondo de un pop-up queda casi transparente y confunde.
+  panel: '#16293a',        // Hoja modal (primary opaco)
+  panelElevated: '#1d3e4b', // Un tono más claro para inputs dentro del panel
   // Texto sobre superficies OSCURAS
   text: '#eef2f7',          // Texto principal
   textLight: '#c9ced8',     // Texto secundario

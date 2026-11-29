@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   TextInput,
   Alert,
   Modal,
+  Linking,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -22,6 +24,7 @@ import {
 import { Colors } from '@/constants/colors';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useUser } from '@/hooks/user-store';
+import { apiRequest } from '@/utils/api';
 
 export default function PaymentMethodsScreen() {
   const insets = useSafeAreaInsets();
@@ -49,6 +52,79 @@ export default function PaymentMethodsScreen() {
     phone: '',
     nickname: '',
   });
+
+  // ── MercadoPago (cobro real: marketplace OAuth) ─────────────────────────
+  const [mpConnected, setMpConnected] = useState<boolean | null>(null);
+  const [mpBusy, setMpBusy] = useState(false);
+
+  const loadMpStatus = useCallback(async () => {
+    try {
+      const data = await apiRequest<any>('/api/oauth/mp/status', { auth: true });
+      setMpConnected(Boolean(data?.connected));
+    } catch {
+      setMpConnected(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMpStatus();
+  }, [loadMpStatus]);
+
+  /** Origen de la app para que el callback de MP vuelva a nuestra web. */
+  const currentOrigin = () => {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return window.location.origin;
+    }
+    return '';
+  };
+
+  const handleConnectMercadoPago = async () => {
+    setMpBusy(true);
+    try {
+      const origin = currentOrigin();
+      const data = await apiRequest<any>(
+        `/api/oauth/mp/connect${origin ? `?origin=${encodeURIComponent(origin)}` : ''}`,
+        { auth: true }
+      );
+      if (!data?.url) throw new Error('El servidor no devolvió la URL de autorización.');
+
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.open(data.url, '_blank', 'noopener,noreferrer');
+      } else {
+        await Linking.openURL(data.url);
+      }
+    } catch (error: any) {
+      Alert.alert(
+        'No pudimos abrir MercadoPago',
+        error?.message || 'Intentá de nuevo en un momento.'
+      );
+    } finally {
+      setMpBusy(false);
+    }
+  };
+
+  const handleDisconnectMercadoPago = () => {
+    Alert.alert(
+      'Desvincular MercadoPago',
+      '¿Querés dejar de recibir pagos por MercadoPago? Tus ventas seguirán funcionando, pero los pagos directo a tu cuenta se pausarán.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Desvincular',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await apiRequest('/api/oauth/mp/disconnect', { method: 'DELETE', auth: true });
+              setMpConnected(false);
+              Alert.alert('Listo', 'Tu cuenta de MercadoPago quedó desvinculada.');
+            } catch (error: any) {
+              Alert.alert('Error', error?.message || 'No se pudo desvincular.');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const resetForms = () => {
     setCardForm({ number: '', expiry: '', cvv: '', name: '', nickname: '' });
@@ -180,6 +256,54 @@ export default function PaymentMethodsScreen() {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        {/* ── MercadoPago: dónde te pagan ─────────────────────────────── */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Cobrar con MercadoPago</Text>
+          <View style={styles.mpConnectCard}>
+            <View style={styles.mpConnectHeader}>
+              <View style={styles.mercadopagoIcon}>
+                <Text style={styles.mercadopagoText}>MP</Text>
+              </View>
+              <View style={styles.mpConnectInfo}>
+                <Text style={styles.mpConnectTitle}>
+                  {mpConnected ? 'Cuenta vinculada' : 'Vinculá tu cuenta'}
+                </Text>
+                <Text style={styles.mpConnectSubtitle}>
+                  {mpConnected
+                    ? 'Las ventas que hagas te van a pagar directo a tu MercadoPago.'
+                    : 'Conectá tu cuenta de MercadoPago para recibir el pago de cada venta que hagas en la app.'}
+                </Text>
+              </View>
+              {mpConnected && (
+                <View style={styles.mpConnectedBadge}>
+                  <Check color={Colors.white} size={14} />
+                </View>
+              )}
+            </View>
+
+            {mpConnected ? (
+              <TouchableOpacity
+                style={[styles.mpConnectButton, styles.mpDisconnectButton]}
+                onPress={handleDisconnectMercadoPago}
+              >
+                <Text style={[styles.mpConnectButtonText, styles.mpDisconnectButtonText]}>
+                  Desvincular cuenta
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.mpConnectButton, mpBusy && styles.mpConnectButtonDisabled]}
+                onPress={handleConnectMercadoPago}
+                disabled={mpBusy}
+              >
+                <Text style={styles.mpConnectButtonText}>
+                  {mpBusy ? 'Abriendo MercadoPago...' : 'Conectar MercadoPago'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
         {/* Payment Methods List */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Tus Métodos de Pago</Text>
@@ -647,6 +771,63 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: 'bold',
     color: Colors.white,
+  },
+  mpConnectCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 16,
+  },
+  mpConnectHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  mpConnectInfo: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  mpConnectTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: Colors.text,
+    marginBottom: 3,
+  },
+  mpConnectSubtitle: {
+    fontSize: 13,
+    color: Colors.textLight,
+    lineHeight: 18,
+  },
+  mpConnectedBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mpConnectButton: {
+    marginTop: 14,
+    backgroundColor: '#00b3f0',
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  mpConnectButtonDisabled: {
+    opacity: 0.6,
+  },
+  mpDisconnectButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  mpDisconnectButtonText: {
+    color: Colors.text,
+  },
+  mpConnectButtonText: {
+    color: Colors.white,
+    fontWeight: '700',
+    fontSize: 14,
   },
   bizumIcon: {
     width: 24,

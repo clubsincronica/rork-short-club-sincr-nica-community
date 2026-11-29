@@ -2087,7 +2087,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalContent: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderRadius: 16,
     padding: 24,
     width: '100%',

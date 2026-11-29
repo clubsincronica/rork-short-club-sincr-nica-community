@@ -1137,7 +1137,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,

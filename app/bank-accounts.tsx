@@ -27,7 +27,7 @@ import { useRouter } from 'expo-router';
 export default function BankAccountsManagement() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { currentUser, addBankAccount, updateBankAccount, removeBankAccount } = useUser();
+  const { bankAccounts, addBankAccount, updateBankAccount, removeBankAccount, loadBankAccounts } = useUser();
 
   const [modalVisible, setModalVisible] = React.useState(false);
   const [editingAccount, setEditingAccount] = React.useState<BankAccount | null>(null);
@@ -40,6 +40,11 @@ export default function BankAccountsManagement() {
   });
 
   const [isSaving, setIsSaving] = React.useState(false);
+
+  // Cargamos las cuentas desde el backend (fuente de verdad).
+  React.useEffect(() => {
+    loadBankAccounts();
+  }, [loadBankAccounts]);
 
   const bankColors = {
     primary: '#2563eb',
@@ -98,7 +103,7 @@ export default function BankAccountsManagement() {
       return;
     }
 
-    const currentTotal = (currentUser?.bankAccounts || [])
+    const currentTotal = (bankAccounts || [])
       .filter((acc: BankAccount) => editingAccount ? acc.id !== editingAccount.id : true)
       .reduce((sum: number, acc: BankAccount) => sum + acc.percentage, 0);
 
@@ -111,8 +116,7 @@ export default function BankAccountsManagement() {
       ...formData,
       percentage: percentage,
       accountType: 'checking' as const,
-      countryCode: 'ES', // Match backend field name
-      isPrimary: (currentUser?.bankAccounts?.length || 0) === 0, // First account is primary
+      isDefault: (bankAccounts?.length || 0) === 0, // First account is primary
     };
 
     setIsSaving(true);
@@ -180,9 +184,9 @@ export default function BankAccountsManagement() {
           </Text>
         </View>
 
-        {currentUser?.bankAccounts && currentUser.bankAccounts.length > 0 ? (
+        {bankAccounts && bankAccounts.length > 0 ? (
           <View style={styles.accountsList}>
-            {currentUser.bankAccounts.map((account: BankAccount) => (
+            {bankAccounts.map((account: BankAccount) => (
               <View key={account.id} style={styles.accountCard}>
                 <View style={styles.accountHeader}>
                   <View style={styles.bankIcon}>
@@ -228,16 +232,16 @@ export default function BankAccountsManagement() {
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Porcentaje asignado:</Text>
                 <Text style={styles.summaryValue}>
-                  {currentUser.bankAccounts.reduce((sum: number, acc: BankAccount) => sum + acc.percentage, 0)}%
+                  {bankAccounts.reduce((sum: number, acc: BankAccount) => sum + acc.percentage, 0)}%
                 </Text>
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Porcentaje restante:</Text>
                 <Text style={[
                   styles.summaryValue,
-                  { color: 100 - currentUser.bankAccounts.reduce((sum: number, acc: BankAccount) => sum + acc.percentage, 0) === 0 ? bankColors.success : Colors.warning }
+                  { color: 100 - bankAccounts.reduce((sum: number, acc: BankAccount) => sum + acc.percentage, 0) === 0 ? bankColors.success : Colors.warning }
                 ]}>
-                  {100 - currentUser.bankAccounts.reduce((sum: number, acc: BankAccount) => sum + acc.percentage, 0)}%
+                  {100 - bankAccounts.reduce((sum: number, acc: BankAccount) => sum + acc.percentage, 0)}%
                 </Text>
               </View>
             </View>
@@ -600,7 +604,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '90%',
