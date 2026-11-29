@@ -15,7 +15,7 @@ import { NotificationProvider } from '@/hooks/notification-store';
 import { useGlobalSocketConnection } from '@/hooks/useGlobalSocketConnection';
 import CustomSplashScreen from '@/components/SplashScreen';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { AppSettingsProvider, useAppSettings } from '@/hooks/app-settings-store';
+import { AppSettingsProvider, useAppSettings, shouldSkipOnboarding } from '@/hooks/app-settings-store';
 import { Colors } from '@/constants/colors';
 import { installWebAlert } from '@/utils/alert-web';
 
@@ -72,23 +72,12 @@ function RootLayoutNav() {
 
   useEffect(() => {
     try {
-      // Allow direct access to main app for demo/preview purposes
-      // Only redirect to onboarding if explicitly needed
-      if (!isLoading && !settings.hasCompletedOnboarding) {
-        // Check if we're in a preview environment (like Rork)
-        const isPreview = Platform.OS === 'web' && typeof window !== 'undefined' && (
-          window.location?.hostname?.includes('rork') || 
-          window.location?.hostname?.includes('localhost') ||
-          window.location?.hostname?.includes('expo.dev')
-        );
-        
-        if (__DEV__) {
-          console.log('Preview environment detected:', isPreview);
-        }
-        
-        if (!isPreview) {
-          router.replace('/onboarding');
-        }
+      // El onboarding solo se fuerza en la app nativa. En web redirigía a
+      // `/onboarding` en TODAS las rutas (incluidas /admin, /profile y
+      // /calendar) porque el host de producción `*.expo.app` no figuraba en
+      // la lista de "preview".
+      if (!isLoading && !settings.hasCompletedOnboarding && !shouldSkipOnboarding()) {
+        router.replace('/onboarding');
       }
     } catch (error) {
       if (__DEV__) {
@@ -144,16 +133,11 @@ export default function RootLayout() {
         }
         await SplashScreen.hideAsync();
         
-        // Reduce splash time for preview environments
-        const isPreview = Platform.OS === 'web' && typeof window !== 'undefined' && (
-          window.location?.hostname?.includes('rork') || 
-          window.location?.hostname?.includes('localhost') ||
-          window.location?.hostname?.includes('expo.dev')
-        );
-        
-        const splashDuration = isPreview ? 500 : 2000;
+        // Reduce splash time on web (no waiting on the preview host list).
+        const isWeb = Platform.OS === 'web';
+        const splashDuration = isWeb ? 500 : 2000;
         if (__DEV__) {
-          console.log('Splash duration:', splashDuration, 'Preview:', isPreview);
+          console.log('Splash duration:', splashDuration, 'Web:', isWeb);
         }
         
         timeoutId = setTimeout(() => {

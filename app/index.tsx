@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useUser } from '@/hooks/user-store';
-import { useAppSettings } from '@/hooks/app-settings-store';
+import { useAppSettings, shouldSkipOnboarding } from '@/hooks/app-settings-store';
 import { Colors } from '@/constants/colors';
 
 export default function Index() {
@@ -14,18 +14,15 @@ export default function Index() {
   useEffect(() => {
     if (!userLoading && !settingsLoading) {
       console.log('Index - currentUser:', currentUser?.email, 'hasCompletedOnboarding:', settings.hasCompletedOnboarding);
-      
-      // Check if we're in a preview environment
-      const isPreview = typeof window !== 'undefined' && (
-        window.location?.hostname?.includes('rork') || 
-        window.location?.hostname?.includes('localhost') ||
-        window.location?.hostname?.includes('expo.dev')
-      );
-      
-      if (isPreview) {
-        // In preview mode, go directly to main app
-        console.log('Preview mode detected - going to discover');
-        router.replace('/discover');
+
+      // En web no forzamos el onboarding (ver shouldSkipOnboarding): el
+      // dominio real de producción `*.expo.app` no era "preview" y la app
+      // quedaba trabada en la pantalla de bienvenida.
+      const skipOnboarding = shouldSkipOnboarding();
+
+      if (skipOnboarding) {
+        // Sin sesión → login. Con sesión → la app.
+        router.replace(currentUser ? '/discover' : '/login');
       } else if (!settings.hasCompletedOnboarding) {
         // First time user - show onboarding
         router.replace('/onboarding');

@@ -1,5 +1,6 @@
 import createContextHook from '@nkzw/create-context-hook';
 import { useState, useEffect } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export interface Currency {
@@ -30,34 +31,37 @@ export interface AppSettings {
 
 const STORAGE_KEY = '@app_settings';
 
-export const [AppSettingsProvider, useAppSettings] = createContextHook(() => {
-  // Check if we're in a preview environment
-  const isPreview = (() => {
-    try {
-      return typeof window !== 'undefined' && (
-        window.location?.hostname?.includes('rork') || 
-        window.location?.hostname?.includes('localhost') ||
-        window.location?.hostname?.includes('expo.dev')
-      );
-    } catch (error) {
-      console.log('Error checking preview environment:', error);
-      return false;
-    }
-  })();
+/**
+ * ¿Hay que forzar el onboarding?
+ *
+ * Antes se usaba una lista de hosts "preview" (rork / localhost / expo.dev).
+ * El dominio real de producción (`*.expo.app`) no estaba en la lista, así que
+ * el layout raíz redirigía a `/onboarding` en TODAS las rutas (incluidas
+ * /admin, /profile y /calendar) y la app web quedaba inutilizable.
+ *
+ * Ahora la regla es simple: en **web** nunca se fuerza el onboarding (si el
+ * usuario no está logueado va al login; si lo está, a la app). El onboarding
+ * queda para la app nativa (iOS/Android), que es donde tiene sentido.
+ */
+export function shouldSkipOnboarding(): boolean {
+  return Platform.OS === 'web';
+}
 
-  const [settings, setSettings] = useState<AppSettings>({
-    language: isPreview ? { code: 'en', name: 'English', nativeName: 'English' } : null,
-    location: isPreview ? { country: 'United States', city: 'New York' } : null,
-    currency: isPreview ? { code: 'USD', symbol: '$', name: 'US Dollar' } : null,
-    hasCompletedOnboarding: isPreview, // Skip onboarding in preview
-  });
-  const [isLoading, setIsLoading] = useState(!isPreview); // Don't load if preview
+/** Defaults de la temporada: Argentina, español, pesos. */
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  language: { code: 'es', name: 'Spanish', nativeName: 'Español' },
+  location: { country: 'Argentina', city: 'Mar del Plata' },
+  currency: { code: 'ARS', symbol: '$', name: 'Argentine Peso' },
+  hasCompletedOnboarding: shouldSkipOnboarding(),
+};
+
+export const [AppSettingsProvider, useAppSettings] = createContextHook(() => {
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (!isPreview) {
-      loadSettings();
-    }
-  }, [isPreview]);
+    loadSettings();
+  }, []);
 
   const loadSettings = async () => {
     try {
@@ -66,19 +70,14 @@ export const [AppSettingsProvider, useAppSettings] = createContextHook(() => {
       if (stored) {
         const parsed = JSON.parse(stored);
         console.log('Loaded settings:', parsed);
-        setSettings(parsed);
+        setSettings({ ...DEFAULT_APP_SETTINGS, ...parsed });
       } else {
         console.log('No stored settings found, using defaults');
       }
     } catch (error) {
       console.error('Error loading app settings:', error);
       // Use default settings on error
-      setSettings({
-        language: null,
-        location: null,
-        currency: null,
-        hasCompletedOnboarding: false,
-      });
+      setSettings(DEFAULT_APP_SETTINGS);
     } finally {
       setIsLoading(false);
     }
@@ -116,12 +115,7 @@ export const [AppSettingsProvider, useAppSettings] = createContextHook(() => {
   const resetSettings = async () => {
     try {
       await AsyncStorage.removeItem(STORAGE_KEY);
-      setSettings({
-        language: null,
-        location: null,
-        currency: null,
-        hasCompletedOnboarding: false,
-      });
+      setSettings(DEFAULT_APP_SETTINGS);
     } catch (error) {
       console.error('Error resetting settings:', error);
     }

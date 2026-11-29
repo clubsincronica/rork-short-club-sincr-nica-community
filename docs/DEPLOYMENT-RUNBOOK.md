@@ -38,9 +38,19 @@ pero presentes en disco). No afecta al build, pero ensucia los diffs.
 
 ```bash
 cd C:/Users/tom_w/my-app/rork-short-club-sincr-nica-community
-npx expo export --platform web
+npm run export:prod          # = node scripts/export-web.mjs prod  (API ABSOLUTA)
 npx eas deploy --prod --alias beta --non-interactive
 ```
+
+> ⚠️ **No usar `npx expo export --platform web` a secas.**
+> `EXPO_PUBLIC_API_BASE_URL` se *inlinea* en el bundle. Si un export queda con
+> `relative` y ese bundle se publica, el host estático de Expo devuelve el
+> **HTML del SPA** en vez de la API: la app "carga bien" pero sin datos, sin
+> sesión y con la pantalla de onboarding. Es un fallo silencioso.
+> `scripts/export-web.mjs` pone la variable explícita y limpia la caché de
+> Metro (`--clear`). Además `utils/api-config.ts` tiene una red de seguridad:
+> si detecta `relative` en un host que no es local, cae a la URL absoluta del
+> backend y lo avisa por consola.
 
 URLs resultantes (usar siempre las **estables**):
 
@@ -50,6 +60,13 @@ URLs resultantes (usar siempre las **estables**):
   agregarlo a la allowlist de CORS).
 
 > Las dos URLs de arriba ya están en la allowlist de CORS de Render.
+
+### Verificar el bundle antes de publicar
+
+```bash
+# tiene que dar > 0 y el guard presente
+Select-String -Path dist\_expo\static\js\web\*.js -Pattern "clubsincronica-backend\.onrender\.com"
+```
 
 ## CORS en Render (lo que hay que setear)
 
@@ -78,15 +95,16 @@ Funciona **siempre que `localhost` esté en `CORS_ORIGINS` de Render**.
 ### Opción B — build estático + proxy propio (no depende de Render)
 ```bash
 cd C:/Users/tom_w/my-app/rork-short-club-sincr-nica-community
-# PowerShell
-$env:EXPO_PUBLIC_API_BASE_URL='relative'
-npx expo export --platform web --output-dir dist-local
-Remove-Item Env:EXPO_PUBLIC_API_BASE_URL
-node scripts/dev-web.mjs
+npm run export:local        # = node scripts/export-web.mjs local  (API relativa)
+node scripts/dev-web.mjs    # o: npm run dev:web
 # abrir http://localhost:8788
 ```
 El proxy sirve la app y reenvía `/api`, `/health`, `/socket.io` a Render
 **borrando el header `Origin`** → el backend no aplica CORS y responde 200.
+
+> `npm run export:local` es equivalente al bloque con `$env:` que se usaba
+> antes, pero sin dejar la variable suelta en la sesión de PowerShell (que
+> terminaba contaminando el export de producción).
 
 ## Comandos útiles
 
