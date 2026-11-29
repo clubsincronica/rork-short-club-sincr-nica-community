@@ -227,9 +227,9 @@ export default function AddEventScreen() {
           { text: 'OK', onPress: () => router.back() }
         ]);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error saving event:', error);
-      Alert.alert('Error', 'Hubo un problema al guardar el evento. Inténtalo de nuevo.');
+      Alert.alert('Error', error?.message || 'Hubo un problema al guardar el evento. Inténtalo de nuevo.');
     } finally {
       setIsSubmitting(false);
     }

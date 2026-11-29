@@ -48,12 +48,15 @@ export function normalizeUser(raw: any): User {
   );
   const specialties = toStringList(raw?.specialties);
   const services = toStringList(raw?.services);
+  // Avatares guardados como file:// local del teléfono no cargan en web.
+  const rawAvatar = typeof raw?.avatar === 'string' ? raw.avatar : '';
+  const avatar = /^https?:\/\//i.test(rawAvatar) ? rawAvatar : undefined;
 
   return {
     id: String(raw?.id ?? ''),
     name: raw?.name || 'Usuario',
     email: raw?.email || '',
-    avatar: raw?.avatar || undefined,
+    avatar,
     bio: raw?.bio || undefined,
     location: raw?.location || undefined,
     coordinates:
@@ -141,16 +144,21 @@ export const [UserProvider, useUser] = createContextHook(() => {
       if (!user.email) throw new Error('El servidor devolvió un usuario inválido.');
 
       if (data?.token) await AsyncStorage.setItem(AUTH_TOKEN_KEY, data.token);
+      // GUARDA INMEDIATO en AsyncStorage y queryClient - SIN esperar próximo render
       await AsyncStorage.setItem('currentUser', JSON.stringify(user));
+      queryClient.setQueryData(['currentUser'], user);
 
       const pms: PaymentMethod[] = [];
       await AsyncStorage.setItem('paymentMethods', JSON.stringify(pms));
+      queryClient.setQueryData(['paymentMethods'], pms);
 
       return { user, paymentMethods: pms };
     },
     onSuccess: ({ user, paymentMethods }) => {
+      // Refuerzo inmediato: asegurar que el estado sea el correcto al terminar
       setCurrentUser(user);
       setPaymentMethods(paymentMethods);
+      // Ya fue grabado arriba en la mutationFn, pero doble seguridad:
       queryClient.setQueryData(['currentUser'], user);
       queryClient.setQueryData(['paymentMethods'], paymentMethods);
     },

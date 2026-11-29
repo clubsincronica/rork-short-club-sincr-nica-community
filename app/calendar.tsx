@@ -331,7 +331,12 @@ export default function CalendarScreen() {
 
   const renderEvent = ({ item }: { item: CalendarEvent }) => {
     const isClubOwner = (currentUser?.email || '').toLowerCase() === CLUB_OWNER_EMAIL;
-    const isMyEvent = currentUser?.id === item.providerId || (isClubOwner && item.providerId === CLUB_PROVIDER_ID);
+    // El evento puede ser del usuario o de la cuenta del club (por id o email del provider).
+    const isMyEvent =
+      currentUser?.id === item.providerId ||
+      (isClubOwner &&
+        (item.providerId === CLUB_PROVIDER_ID ||
+          (item.provider?.email || '').toLowerCase() === CLUB_OWNER_EMAIL));
     const hasReservation = userReservations.some(r => r.eventId === item.id && r.status !== 'cancelled');
     const availableSpots = item.maxParticipants - item.currentParticipants;
 

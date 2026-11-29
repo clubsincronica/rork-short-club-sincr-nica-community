@@ -41,6 +41,22 @@ function userActivities(user: User): string[] {
   return Array.from(new Set(list.filter(Boolean)));
 }
 
+/**
+ * Cuentas de prueba creadas por health checks y tests automáticos: no son
+ * miembros reales de la comunidad, así que no se listan en el directorio.
+ */
+function isTestAccount(user: User): boolean {
+  const email = (user.email || '').toLowerCase();
+  const name = (user.name || '').toLowerCase().trim();
+  return (
+    email.endsWith('@example.com') ||
+    email.endsWith('@test.com') ||
+    email.startsWith('healthcheck_') ||
+    name.startsWith('health check') ||
+    name.startsWith('ozzy test')
+  );
+}
+
 export default function CommunityScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -63,7 +79,7 @@ export default function CommunityScreen() {
       const data = await apiRequest<any[]>('/api/users');
       const normalized = (Array.isArray(data) ? data : [])
         .map(normalizeUser)
-        .filter((user) => Boolean(user.email));
+        .filter((user) => Boolean(user.email) && !isTestAccount(user));
       setUsers(normalized);
     } catch (err: any) {
       if (__DEV__) console.error('Community: no se pudieron cargar los usuarios:', err);

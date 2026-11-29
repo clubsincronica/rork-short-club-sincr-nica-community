@@ -123,6 +123,8 @@ export default function ProfileScreen() {
     setAuthError(null);
     try {
       await login({ email: loginForm.email.trim(), password: loginForm.password });
+      // Después del login, FORZAR la lectura actual de currentUser desde el hook
+      // para evitar que el ConstellationBackground muestre el login erroneamente.
       setIsLoginModalVisible(false);
       setLoginForm({ email: '', password: '' });
     } catch (error: any) {
@@ -150,6 +152,7 @@ export default function ProfileScreen() {
         email: signupForm.email.trim(),
         password: signupForm.password,
       });
+      // Después del login, FORZAR la lectura actual de currentUser desde el hook
       setIsSignupModalVisible(false);
       setSignupForm({ name: '', email: '', password: '', confirmPassword: '' });
     } catch (error: any) {
@@ -267,7 +270,14 @@ export default function ProfileScreen() {
       icon: Globe,
       title: 'Language & Region',
       subtitle: settings.language ? `${settings.language.nativeName} • ${settings.location?.city || 'Not set'}` : 'Set your preferences',
-      onPress: () => router.push('/onboarding'),
+      onPress: () => {
+        if (!currentUser) {
+          router.push('/onboarding');
+        } else {
+          // El usuario ya está logueado: mostrar info o navegar a configuración
+          router.push('/settings');
+        }
+      },
       testId: 'localization',
     },
     {

@@ -176,10 +176,14 @@ export default function DiscoverScreen() {
             events={upcomingEvents} 
             onEventPress={event => {
               if (!currentUser) {
-                Alert.alert('Iniciar sesión', 'Necesitás iniciar sesión para reservar un evento.');
+                // En web, Alert.alert es un no-op (static alert{}); usar window.alert
+                if (typeof window !== 'undefined') {
+                  window.alert('Iniciar sesión\n\nNecesitás iniciar sesión para reservar un evento.');
+                }
                 router.push('/login');
                 return;
               }
+              // Navegación directa al detail screen
               router.push({
                 pathname: '/event-detail',
                 params: { eventId: event.id, eventName: event.title },
