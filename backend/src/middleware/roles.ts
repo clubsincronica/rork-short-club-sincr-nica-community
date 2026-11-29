@@ -1,16 +1,46 @@
 import { Request, Response, NextFunction } from 'express';
 
 /**
+ * Resuelve el rol ACTUAL del usuario desde la base.
+ *
+ * El JWT lleva el rol con el que se emitió, así que un token viejo seguiría
+ * dando (o quitando) acceso aunque el rol haya cambiado en la DB. Para que la
+ * promoción/revocación de roles surta efecto de inmediato, las rutas
+ * sensible lo consultan en la DB.
+ *
+ * Si la consulta falla (SQLite en dev, tabla inexistente, etc.) devuelve
+ * `null` y el caller usa el rol del JWT como fallback.
+ */
+async function fetchCurrentRole(userId: number): Promise<string | null> {
+  try {
+    // Lazy require: en dev con SQLite no hay Postgres configurado.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const pg = require('../db/postgres-client');
+    const rows = await pg.query('SELECT role FROM users WHERE id = $1 LIMIT 1', [userId]);
+    const role = rows && rows[0] ? rows[0].role : null;
+    return role ? String(role) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Role-based authorization middleware
  */
 export function requireRole(...allowedRoles: string[]) {
-    return (req: Request, res: Response, next: NextFunction) => {
+    return async (req: Request, res: Response, next: NextFunction) => {
         // User should be attached by authenticateJWT middleware
         if (!req.user) {
             return res.status(401).json({ error: 'Authentication required' });
         }
 
-        const userRole = (req.user as any).role || 'user';
+        // El rol de la DB tiene prioridad: si el usuario fue promovido o
+        // degradado, el cambio aplica sin esperar a que expire el JWT.
+        const dbRole = await fetchCurrentRole(req.user.userId);
+        const userRole = dbRole || (req.user as any).role || 'user';
+
+        // Reflejamos el rol real en el request para los handlers siguientes.
+        (req.user as any).role = userRole;
 
         if (!allowedRoles.includes(userRole)) {
             return res.status(403).json({
