@@ -67,6 +67,7 @@ export function normalizeUser(raw: any): User {
     specialties: specialties.length > 0 ? specialties : services,
     interests: toStringList(raw?.interests),
     isServiceProvider,
+    role: raw?.role ? String(raw.role).toLowerCase() : undefined,
     rating: Number(raw?.rating ?? 0),
     reviewCount: Number(raw?.reviewCount ?? raw?.review_count ?? 0),
     joinedDate: raw?.joinedDate || raw?.created_at || '',

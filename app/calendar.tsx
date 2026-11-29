@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { CLUB_OWNER_EMAIL, CLUB_PROVIDER_ID } from '@/constants/club';
+import { canManageEvent, canManageEvents } from '@/constants/club';
 import {
   View,
   Text,
@@ -66,7 +66,6 @@ export default function CalendarScreen() {
   const { currentUser } = useUser();
   const {
     events,
-    userEvents,
     userReservations,
     cart,
     cartTotal,
@@ -107,6 +106,12 @@ export default function CalendarScreen() {
   const selectedDateString = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
   const eventsForSelectedDate = useEventsForDate(selectedDateString);
 
+  // "Mis eventos": los propios + los de las cuentas administradoras del club.
+  const manageableEvents = useMemo(
+    () => events.filter((event) => canManageEvent(event, currentUser)),
+    [events, currentUser]
+  );
+
   // Generate calendar days
   const calendarDays = useMemo(() => {
     const year = currentMonth.getFullYear();
@@ -136,8 +141,8 @@ export default function CalendarScreen() {
   };
 
   const handleCreateEvent = async () => {
-    if (!currentUser?.isServiceProvider) {
-      Alert.alert('Permiso Requerido', 'Solo los proveedores de servicios pueden crear eventos.');
+    if (!currentUser || !canManageEvents(currentUser)) {
+      Alert.alert('Permiso Requerido', 'Solo las cuentas del club y los proveedores de servicios pueden crear eventos.');
       return;
     }
 
@@ -330,13 +335,8 @@ export default function CalendarScreen() {
   };
 
   const renderEvent = ({ item }: { item: CalendarEvent }) => {
-    const isClubOwner = (currentUser?.email || '').toLowerCase() === CLUB_OWNER_EMAIL;
-    // El evento puede ser del usuario o de la cuenta del club (por id o email del provider).
-    const isMyEvent =
-      currentUser?.id === item.providerId ||
-      (isClubOwner &&
-        (item.providerId === CLUB_PROVIDER_ID ||
-          (item.provider?.email || '').toLowerCase() === CLUB_OWNER_EMAIL));
+    // El evento puede ser del usuario o de una cuenta administradora del club.
+    const isMyEvent = canManageEvent(item, currentUser);
     const hasReservation = userReservations.some(r => r.eventId === item.id && r.status !== 'cancelled');
     const availableSpots = item.maxParticipants - item.currentParticipants;
 
@@ -510,7 +510,7 @@ export default function CalendarScreen() {
               <Text style={styles.selectedDateTitle}>
                 {selectedDate.getDate()} de {MONTHS[selectedDate.getMonth()]}
               </Text>
-              {currentUser?.isServiceProvider && (
+              {canManageEvents(currentUser) && (
                 <TouchableOpacity
                   style={styles.addEventButton}
                   onPress={() => router.push('/add-event')}
@@ -542,9 +542,9 @@ export default function CalendarScreen() {
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.sectionContainer}>
             <Text style={styles.sectionTitle}>Mis Eventos Creados</Text>
-            {userEvents.length > 0 ? (
+            {manageableEvents.length > 0 ? (
               <View>
-                {userEvents.map(event => (
+                {manageableEvents.map(event => (
                   <View key={event.id}>
                     {renderEvent({ item: event })}
                   </View>
@@ -554,7 +554,7 @@ export default function CalendarScreen() {
               <View style={styles.emptyState}>
                 <CalendarIcon size={48} color={Colors.border} />
                 <Text style={styles.emptyStateText}>No has creado ningún evento</Text>
-                {currentUser?.isServiceProvider && (
+                {canManageEvents(currentUser) && (
                   <TouchableOpacity
                     style={styles.createFirstEventButton}
                     onPress={() => openEventModal()}

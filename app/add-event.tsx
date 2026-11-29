@@ -31,6 +31,7 @@ import { useCalendar } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
 import { Colors } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
+import { canManageEvents } from '@/constants/club';
 import { CalendarEvent, ServiceCategory } from '@/types/user';
 
 const SERVICE_CATEGORIES: { value: ServiceCategory; label: string; icon: string }[] = [
@@ -188,8 +189,8 @@ export default function AddEventScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!currentUser?.isServiceProvider) {
-      Alert.alert('Permiso Requerido', 'Solo los proveedores de servicios pueden crear eventos.');
+    if (!currentUser || !canManageEvents(currentUser)) {
+      Alert.alert('Permiso Requerido', 'Solo las cuentas del club y los proveedores de servicios pueden crear eventos.');
       return;
     }
 

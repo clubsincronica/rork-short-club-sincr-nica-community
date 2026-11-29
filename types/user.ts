@@ -10,6 +10,8 @@ export interface User {
   specialties: string[];
   interests?: string[];
   isServiceProvider: boolean;
+  /** Rol del backend: 'user' | 'admin' | 'superuser' */
+  role?: string;
   rating: number;
   reviewCount: number;
   joinedDate: string;
@@ -379,3 +381,165 @@ export interface UserPreferences {
   pushNotifications?: boolean;
   smsNotifications?: boolean;
 }
+// --- Tipos traํdos de origin/master (rama cowork) --------------------------------
+export interface ProfilePriorityItem {
+  id: string;
+  type: 'service' | 'event' | 'product' | 'announcement' | 'special-offer' | 'other';
+  title: string;
+  description: string;
+  price: number | string;
+  image?: string;
+  priority: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  currency?: string;
+  category?: string;
+  validUntil?: string;
+  actionButton?: {
+    label: string;
+    action: 'contact' | 'book' | 'buy' | 'external-link';
+    url?: string;
+  };
+  availability?: {
+    available: number;
+    total: number;
+  };
+  tags?: string[];
+  metadata?: any;
+}
+
+export interface EventTicket {
+  id: string;
+  reservation?: Reservation;
+  reservationId?: string;
+  eventId?: string;
+  eventTitle?: string;
+  eventDate?: string;
+  eventTime?: string;
+  eventLocation?: string;
+  attendeeName?: string;
+  attendeeEmail?: string;
+  ticketType?: string;
+  price?: number;
+  qrData?: string;
+  qrCodeData?: string;
+  validationStatus?: 'valid' | 'used' | 'expired' | 'invalid';
+  generatedAt?: string;
+  usedAt?: string;
+  isScanned?: boolean;
+  scanTime?: string;
+  scanLocation?: string;
+}
+
+export interface BankAccount {
+  id: number;
+  accountNumber: string;
+  bankName: string;
+  accountType: 'checking' | 'savings';
+  accountHolderName: string;
+  percentage: number;
+  nickname?: string;
+  isDefault: boolean;
+  isVerified: boolean;
+  createdAt: string;
+}
+
+// ิ๖วิ๖วิ๖ว Co-Work Modality Types ิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖วิ๖ว
+
+export type BillingUnit = 'hour' | 'day' | 'week' | 'month';
+
+export type SubSpaceType =
+  | 'office'
+  | 'studio'
+  | 'meeting-room'
+  | 'event-space'
+  | 'streaming-set'
+  | 'recording-booth'
+  | 'coworking-desk'
+  | 'other';
+
+export type CalendarMode = 'unified' | 'separate';
+
+export interface SlotCell {
+  date: string;
+  start: string;
+  end: string;
+  state: 'available' | 'booked' | 'blocked' | 'closed';
+}
+
+export interface BusinessHoursEntry {
+  day: string;
+  start: string;
+  end: string;
+}
+
+export type CoWorkAvailability = Array<{ date: string; cells: SlotCell[] }>;
+
+export interface SubSpace {
+  id: string;
+  spaceId: string;
+  title: string;
+  description: string;
+  type: SubSpaceType;
+  capacity: number;
+  features: string[]; // e.g., ['Sound Absorption', 'Natural Light', 'AC', 'WiFi']
+  images: string[];
+  pricePerHour?: number;
+  pricePerDay?: number;
+  pricePerWeek?: number;
+  pricePerMonth?: number;
+  billingUnits: BillingUnit[]; // which billing options are enabled
+  isActive: boolean;
+  floorLabel?: string; // e.g., 'Subsuelo', 'Planta Baja', 'Mezzanine'
+  calendarMode: CalendarMode; // 'unified' shares parent space calendar, 'separate' has its own
+  color?: string; // optional color tag for calendar display
+  instantBook?: boolean;
+  businessHours?: Record<string, { start: string; end: string }> | BusinessHoursEntry[];
+  slotGranularity?: number;
+  minAdvance?: number;
+  maxDuration?: number;
+  cancellationPolicy?: string;
+  guestName?: string;
+  availability?: CoWorkAvailability;
+}
+
+export interface CoWorkSpace {
+  id: string;
+  ownerId: string;
+  title: string;
+  description: string;
+  location: string;
+  images: string[];
+  amenities: string[];
+  subSpaces: SubSpace[];
+  calendarMode: CalendarMode; // owner's preferred calendar style for this whole space
+  isPublished: boolean;
+  rating: number;
+  reviewCount: number;
+  createdAt: string;
+  updatedAt: string;
+  tags: string[]; // e.g., ['Art Gallery', 'Creative Space', 'Sound Studio']
+}
+
+export interface SpaceBooking {
+  id: string;
+  subSpaceId: string;
+  spaceId: string;
+  userId: string;
+  date: string; // ISO date string
+  startTime: string; // HH:MM
+  endTime: string; // HH:MM
+  billingUnit: BillingUnit;
+  quantity: number; // number of hours/days/weeks/months
+  totalPrice: number;
+  status: 'pending' | 'confirmed' | 'cancelled';
+  paymentStatus: PaymentStatus;
+  notes?: string;
+  createdAt: string;
+  mode?: 'instant' | 'request';
+  paymentProvider?: string;
+  paymentId?: string;
+  guestName?: string;
+}
+

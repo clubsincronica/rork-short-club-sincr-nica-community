@@ -43,6 +43,18 @@ const deriveSocketUrlFromHttp = (httpUrl: string) => {
 };
 
 export const getApiBaseUrl = (): string => {
+  // Override explícito (build-time):
+  //   EXPO_PUBLIC_API_BASE_URL=https://mi-backend.com  → backend explícito
+  //   EXPO_PUBLIC_API_BASE_URL=relative                 → rutas relativas (/api/...)
+  //     (same-origin; se usa con el proxy local scripts/dev-web.mjs para no
+  //      depender de la allowlist CORS de Render durante el desarrollo)
+  const override =
+    typeof process !== 'undefined' && process.env
+      ? process.env.EXPO_PUBLIC_API_BASE_URL
+      : undefined;
+  if (override === 'relative') return '';
+  if (override) return override;
+
   // En web (incluido dev) siempre apuntamos al backend deployado: el browser
   // no tiene acceso a la IP local del telefono.
   const isWeb = typeof window !== 'undefined' && typeof document !== 'undefined';
