@@ -52,7 +52,25 @@ export const getApiBaseUrl = (): string => {
     typeof process !== 'undefined' && process.env
       ? process.env.EXPO_PUBLIC_API_BASE_URL
       : undefined;
-  if (override === 'relative') return '';
+
+  const PROD_BACKEND = 'https://clubsincronica-backend.onrender.com';
+
+  if (override === 'relative') {
+    // `relative` solo tiene sentido contra el proxy local. Si un bundle con
+    // esta variable se publica por error, el host estático devolvería el HTML
+    // del SPA en vez de la API: la app cargaría pero sin datos ni sesión.
+    // Detectamos ese caso y caemos a la URL absoluta del backend.
+    const host = typeof window !== 'undefined' ? window.location?.hostname : '';
+    const isLocal = !host || host === 'localhost' || host === '127.0.0.1';
+    if (!isLocal) {
+      console.error(
+        `[api-config] EXPO_PUBLIC_API_BASE_URL=relative pero el host es "${host}". ` +
+          `Se usa el backend absoluto (${PROD_BACKEND}) para no romper la app.`
+      );
+      return PROD_BACKEND;
+    }
+    return '';
+  }
   if (override) return override;
 
   // En web (incluido dev) siempre apuntamos al backend deployado: el browser
@@ -63,7 +81,7 @@ export const getApiBaseUrl = (): string => {
     return `http://${API_CONFIG.LOCAL_IP}:${API_CONFIG.PORT}`;
   }
   // Always use the deployed Render backend URL for all environments
-  return 'https://clubsincronica-backend.onrender.com';
+  return PROD_BACKEND;
 };
 
 export const API_BASE_URL = getApiBaseUrl();

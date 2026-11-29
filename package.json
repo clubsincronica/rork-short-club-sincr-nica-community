@@ -6,6 +6,9 @@
     "start": "bunx rork start -p e9pbr7z37kqd6or8bp700 --tunnel",
     "start-web": "bunx rork start -p e9pbr7z37kqd6or8bp700 --web --tunnel",
     "start-web-dev": "DEBUG=expo* bunx rork start -p e9pbr7z37kqd6or8bp700 --web --tunnel",
+    "export:local": "node scripts/export-web.mjs local",
+    "export:prod": "node scripts/export-web.mjs prod",
+    "dev:web": "node scripts/dev-web.mjs --port=8788",
     "lint": "expo lint"
   },
   "dependencies": {
