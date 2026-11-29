@@ -36,13 +36,21 @@ async function migrate() {
         account_number TEXT NOT NULL,
         account_holder_name TEXT NOT NULL,
         bank_name TEXT,
-        country_code TEXT NOT NULL,
+        country_code TEXT NOT NULL DEFAULT 'AR',
         is_primary BOOLEAN DEFAULT false,
+        percentage INTEGER DEFAULT 0,
+        nickname TEXT,
         created_at TIMESTAMP DEFAULT NOW(),
         updated_at TIMESTAMP DEFAULT NOW()
       )
     `);
-        console.log('✅ bank_accounts table created');
+        // La tabla puede existir de una corrida anterior sin estas columnas:
+        // `CREATE TABLE IF NOT EXISTS` no las agrega.
+        await client.query(`ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS bank_name TEXT`);
+        await client.query(`ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS country_code TEXT DEFAULT 'AR'`);
+        await client.query(`ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS percentage INTEGER DEFAULT 0`);
+        await client.query(`ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS nickname TEXT`);
+        console.log('✅ bank_accounts table created/updated');
 
         // 3. Create transactions table
         console.log('📝 Creating transactions table...');
@@ -59,11 +67,14 @@ async function migrate() {
         payment_id TEXT,
         status TEXT DEFAULT 'pending',
         currency TEXT DEFAULT 'ARS',
+        metadata TEXT,
         created_at TIMESTAMP DEFAULT NOW(),
         updated_at TIMESTAMP DEFAULT NOW()
       )
     `);
-        console.log('✅ transactions table created');
+        await client.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS metadata TEXT`);
+        await client.query(`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS currency TEXT DEFAULT 'ARS'`);
+        console.log('✅ transactions table created/updated');
 
         // 4. Create indexes
         console.log('📝 Creating indexes...');
