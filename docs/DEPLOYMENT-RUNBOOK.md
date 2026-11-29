@@ -97,6 +97,45 @@ npx eas deploy --prod --alias beta        # deploy web
 npx eas whoami                            # club_sincronica
 ```
 
+## MercadoPago + comisión de plataforma
+
+### Estado verificado en prod (2026-11-29)
+- `/api/oauth/mp/status` → `connected: true` para `matias.cazeaux@gmail.com`
+  (ya tiene `mp_access_token` en `users`).
+- `MERCADOPAGO_APP_ID` y `MERCADOPAGO_CLIENT_SECRET` están seteados (el endpoint
+  `/api/oauth/mp/connect` devuelve la URL de autorización).
+- **La comisión vive en `platform_settings.commission_rate`** (0–1). El backend la
+  lee en `getCommissionRate()` y la aplica en `payments.ts` y `spaces.ts`
+  (`marketplace_fee` / `appFeeAmount`).
+- Las cuentas del club se elevan a `superuser` en cada boot del backend
+  (`backend/src/config/club-admin.ts`) → la tab Admin puede configurar la comisión.
+
+### Variables que hay que corregir en Render (¡importante!)
+| Variable | Valor actual (mal) | Valor correcto |
+|---|---|---|
+| `MERCADOPAGO_REDIRECT_URI` | `https://rork-short-club-sincr-nica-community-production.up.railway.app/api/oauth/mp/callback` | `https://clubsincronica-backend.onrender.com/api/oauth/mp/callback` |
+| `MERCADOPAGO_SUCCESS_REDIRECT` | `https://clubsincronica.app/mp-connected` (ese dominio no resuelve) | `https://clubsincronica-beta-testing.expo.app/mp-connected` |
+
+> `clubsincronica.app` **no existe en DNS** → nunca lo uses como redirect.
+
+### Cambiar la comisión (3%)
+1. Loguearse de nuevo (para que el JWT traiga `role: superuser`).
+2. Tab **Admin** → "Configuración de Plataforma" → `3.00` → Guardar.
+   O por API:
+   ```bash
+   curl -X PUT https://clubsincronica-backend.onrender.com/api/admin/settings \
+     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"commission_rate":0.03}'
+   ```
+
+### OJO: el checkout de *eventos* no cobra
+`createReservation(eventId, spots, 'free' | 'pending')` → la reserva queda con
+`payment_status: pending` y **sin MercadoPago**. MP está cableado para
+**reservas de espacios/cowork** (`/api/spaces/pay/mercadopago/:bookingId`) y
+para el checkout de productos/carrito. Si querés cobrar la reserva de eventos
+con MP, hay que developedarlo (usar `/api/payments/mercadopago/create-preference`
+con el `bookingId` de la reserva).
+
 ## Backlog técnico (no bloquea la web)
 
 - ~209 errores de TypeScript preexistentes: faltan tipos de la rama cowork en

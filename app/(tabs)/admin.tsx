@@ -40,7 +40,11 @@ export default function AdminScreen() {
                 setStats(statsData);
             } else {
                 const errorData = await statsResponse.json();
-                setError(errorData.error || 'No tienes permisos de administrador');
+                setError(
+                    errorData.error === 'Insufficient permissions'
+                        ? 'Necesitás ser superuser para entrar a la administración. Volvé a iniciar sesión para que se actualice tu rol.'
+                        : errorData.error || 'No tienes permisos de administrador'
+                );
             }
 
             // Load recent users
@@ -63,7 +67,9 @@ export default function AdminScreen() {
             const settingsResponse = await fetch(`${getApiBaseUrl()}/api/admin/settings`, { headers });
             if (settingsResponse.ok) {
                 const settingsData = await settingsResponse.json();
-                const rate = settingsData.commission_rate || '0.05';
+                // Ojo: `||` rompe con 0 (mostraría 5%). Usamos nullish.
+                const raw = settingsData.commission_rate;
+                const rate = raw === undefined || raw === null || raw === '' ? '0' : String(raw);
                 setCommissionRate(rate);
                 setCommissionInput((parseFloat(rate) * 100).toFixed(2));
             }
@@ -183,7 +189,7 @@ export default function AdminScreen() {
                             Comisión de plataforma (%)
                         </Text>
                         <Text style={styles.settingHint}>
-                            Valor actual: {(parseFloat(commissionRate || '0.05') * 100).toFixed(2)}% — se aplica a todos los pagos de Stripe y MercadoPago.
+                            Valor actual: {(parseFloat(commissionRate || '0') * 100).toFixed(2)}% — se aplica a todos los pagos de Stripe y MercadoPago.
                         </Text>
                         <View style={styles.settingRow}>
                             <TextInput

@@ -99,10 +99,15 @@ function proxyToBackend(req, res) {
   );
 
   proxyReq.on('error', (error) => {
-    res.writeHead(502, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: `Proxy error: ${error.message}` }));
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: `Proxy error: ${error.message}` }));
+    }
   });
 
+  // El browser aborta requests ( navigación, reload ) → ECONNRESET normal.
+  req.on('error', () => {});
+  res.on('error', () => {});
   req.pipe(proxyReq);
 }
 
@@ -144,7 +149,12 @@ const server = http.createServer((req, res) => {
 });
 
 // WebSocket (socket.io) → backend
+server.on('clientError', (err, socket) => {
+  if (!socket.destroyed) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+});
+
 server.on('upgrade', (req, socket, head) => {
+  socket.on('error', () => socket.destroy());
   const target = new URL(req.url, BACKEND);
   const upstream = target.protocol === 'https:' ? https : http;
   const headers = { ...req.headers, host: target.host };

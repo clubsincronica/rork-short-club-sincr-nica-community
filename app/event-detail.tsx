@@ -32,6 +32,7 @@ import {
   Minus
 } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
+import { formatPrice } from '@/constants/currency';
 import { TouchableScale } from '@/components/TouchableScale';
 import { useCalendar } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
@@ -44,7 +45,7 @@ const { width: screenWidth } = Dimensions.get('window');
 export default function EventDetailScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
-  const { events, createReservation, cancelReservation, reservations } = useCalendar();
+  const { events, createReservation, cancelReservation, reservations, isLoading: eventsLoading } = useCalendar();
   const { currentUser } = useUser();
 
   const [event, setEvent] = useState<any>(null);
@@ -213,7 +214,7 @@ export default function EventDetailScreen() {
         // Paid event
         Alert.alert(
           'Confirmar Inscripción',
-          `¿Inscribir ${attendeeCount} ${attendeeCount === 1 ? 'persona' : 'personas'} por €${totalPrice.toFixed(2)}?`,
+          `¿Inscribir ${attendeeCount} ${attendeeCount === 1 ? 'persona' : 'personas'} por ${formatPrice(totalPrice)}?`,
           [
             { text: 'Cancelar', style: 'cancel' },
             {
@@ -314,7 +315,11 @@ export default function EventDetailScreen() {
   };
 
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
+    if (!dateString) return '';
+    // 'YYYY-MM-DD' se parsea como UTC en JS y en Argentina (UTC-3) corren un
+    // día para atrás. Parseamos manual para que muestre el día real.
+    const [y, m, d] = dateString.split('-').map(Number);
+    const date = y && m && d ? new Date(y, m - 1, d) : new Date(dateString);
     return date.toLocaleDateString('es-ES', {
       weekday: 'long',
       year: 'numeric',
@@ -323,15 +328,41 @@ export default function EventDetailScreen() {
     });
   };
 
-  const availableSpots = event.maxAttendees - event.currentAttendees;
-
-  if (loading || !event) {
+  if (loading || eventsLoading) {
     return (
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
         <Text style={{ color: Colors.textLight }}>Cargando evento...</Text>
       </View>
     );
   }
+
+  // Si el evento no existe (o todavía no cargó el store) no intentamos leer
+  // sus campos: antes esto crasheaba con "Cannot read properties of null".
+  if (!event) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+        <Text style={{ color: Colors.text, fontSize: 18, fontWeight: '600', marginBottom: 8 }}>
+          Evento no encontrado
+        </Text>
+        <Text style={{ color: Colors.textLight, textAlign: 'center', marginBottom: 20 }}>
+          Puede que se haya cancelado o que el enlace esté vencido.
+        </Text>
+        <TouchableOpacity
+          style={{
+            backgroundColor: Colors.primary,
+            paddingHorizontal: 22,
+            paddingVertical: 12,
+            borderRadius: 10,
+          }}
+          onPress={() => router.back()}
+        >
+          <Text style={{ color: Colors.white, fontWeight: '600' }}>Volver</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const availableSpots = event.maxAttendees - event.currentAttendees;
 
   const images = event.images.length > 0 ? event.images : []; // No fallback images
 
@@ -448,9 +479,9 @@ export default function EventDetailScreen() {
         {/* Price and Attendance */}
         <View style={styles.priceAttendanceSection}>
           <View style={styles.priceSection}>
-            <Text style={styles.currentPrice}>€{event.price.toFixed(2)}</Text>
+            <Text style={styles.currentPrice}>{formatPrice(event.price)}</Text>
             {event.originalPrice > event.price && (
-              <Text style={styles.originalPrice}>€{event.originalPrice.toFixed(2)}</Text>
+              <Text style={styles.originalPrice}>{formatPrice(event.originalPrice)}</Text>
             )}
             <Text style={styles.priceLabel}>por persona</Text>
           </View>
@@ -491,7 +522,7 @@ export default function EventDetailScreen() {
                 </TouchableScale>
               </View>
             </View>
-            <Text style={styles.totalPrice}>Total: €{(event.price * attendeeCount).toFixed(2)}</Text>
+            <Text style={styles.totalPrice}>Total: {formatPrice(event.price * attendeeCount)}</Text>
           </View>
         )}
 
