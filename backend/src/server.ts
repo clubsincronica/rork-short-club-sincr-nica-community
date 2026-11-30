@@ -108,13 +108,14 @@ app.use('/api/admin', require('./routes/admin').default);
 
 // Health check
 app.get('/health', (req, res) => {
-  // `email.configured` solo dice si hay credenciales SMTP cargadas:
+  // `email.configured` solo dice si hay credenciales cargadas:
   // sirve para diagnosticar sin exponer ningún secreto.
-  const { isEmailConfigured } = require('./services/email');
+  // `email.transport` dice por dónde sale el correo (Gmail API o SMTP).
+  const { isEmailConfigured, getEmailTransport } = require('./services/email');
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    email: { configured: isEmailConfigured() },
+    email: { configured: isEmailConfigured(), transport: getEmailTransport() },
   });
 });
 

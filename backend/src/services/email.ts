@@ -31,6 +31,16 @@ const SMTP_COOLDOWN_MS = 10 * 60 * 1000;
 let smtpPausedUntil = 0;
 
 /**
+ * Por dónde sale el correo ahora mismo: `gmail-api` (HTTPS, el camino que
+ * funciona en el hosting), `smtp` o `null` si no hay nada configurado.
+ */
+export function getEmailTransport(): 'gmail-api' | 'smtp' | null {
+  if (isGmailApiConfigured()) return 'gmail-api';
+  if (process.env.SMTP_USER && process.env.SMTP_PASS) return 'smtp';
+  return null;
+}
+
+/**
  * Devuelve `true` si hay alguna forma de enviar correo configurada:
  * la Gmail API (HTTPS, funciona en el hosting) o el SMTP de Gmail.
  */
