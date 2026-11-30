@@ -111,6 +111,16 @@ export async function initializeDatabase() {
         console.log('transactions columns check passed');
       }
 
+      // Migration: link de checkout de MercadoPago de la reserva.
+      // Se guarda cuando el proveedor aprueba y generamos la preferencia,
+      // para no crear preferencias duplicadas si se pide de nuevo.
+      try {
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS checkout_url TEXT`);
+        console.log('reservations.checkout_url ensured');
+      } catch (e) {
+        console.log('reservations.checkout_url check passed');
+      }
+
       // Las cuentas del club se elevan a superuser para que la tab Admin
       // (stats, usuarios, % de ganancia) pueda usarse. Idempotente.
       try {
@@ -358,6 +368,7 @@ export async function initializeDatabase() {
           payment_method TEXT,
           notes TEXT,
           attended BOOLEAN DEFAULT false,
+          checkout_url TEXT,
           created_at TIMESTAMP DEFAULT NOW(),
           updated_at TIMESTAMP DEFAULT NOW()
         )
@@ -582,6 +593,7 @@ export async function initializeDatabase() {
             payment_method TEXT,
             notes TEXT,
             attended INTEGER DEFAULT 0,
+            checkout_url TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP
           )

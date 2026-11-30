@@ -90,6 +90,18 @@ export async function updateAttendance(id: number, attended: boolean) {
     );
 }
 
+/**
+ * Guarda el link de checkout de MercadoPago de la reserva.
+ * Evita generar preferencias duplicadas si el proveedor o el cliente
+ * vuelven a pedir el link de pago.
+ */
+export async function updateReservationCheckout(id: number, checkoutUrl: string) {
+    await query(
+        `UPDATE reservations SET checkout_url = $1, updated_at = NOW() WHERE id = $2`,
+        [checkoutUrl, id]
+    );
+}
+
 export async function updateReservationStatus(id: number, status: string, paymentStatus?: string) {
     if (paymentStatus) {
         await query(

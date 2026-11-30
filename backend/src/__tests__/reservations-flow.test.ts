@@ -8,6 +8,7 @@
 const mockQuery = jest.fn();
 const mockCreateReservation = jest.fn();
 const mockUpdateReservationStatus = jest.fn();
+const mockUpdateReservationCheckout = jest.fn();
 const mockAdjustEventParticipants = jest.fn();
 const mockCountHeldSpots = jest.fn();
 const mockGetReservationById = jest.fn();
@@ -24,6 +25,7 @@ jest.mock('../db/postgres-client', () => ({
 jest.mock('../models/reservation', () => ({
   createReservation: mockCreateReservation,
   updateReservationStatus: mockUpdateReservationStatus,
+  updateReservationCheckout: mockUpdateReservationCheckout,
   adjustEventParticipants: mockAdjustEventParticipants,
   countHeldSpots: mockCountHeldSpots,
   getReservationById: mockGetReservationById,
@@ -124,6 +126,7 @@ beforeEach(() => {
   mockQuery.mockReset();
   mockCreateReservation.mockReset();
   mockUpdateReservationStatus.mockReset();
+  mockUpdateReservationCheckout.mockReset();
   mockAdjustEventParticipants.mockReset();
   mockCountHeldSpots.mockReset();
   mockGetReservationById.mockReset();
@@ -137,6 +140,13 @@ beforeEach(() => {
   mockCountHeldSpots.mockResolvedValue(0);
   mockSendReservationEmail.mockResolvedValue(true);
   mockSendNewReservationToProvider.mockResolvedValue(true);
+  mockCreateCheckout.mockResolvedValue({
+    initPoint: 'https://mp.com/checkout/1',
+    sandboxInitPoint: 'https://sandbox.mp.com/checkout/1',
+    preferenceId: 'pref-1',
+    appFeeAmount: 6,
+    providerAmount: 194,
+  });
 });
 
 describe('POST /api/reservations', () => {
@@ -241,7 +251,7 @@ describe('PUT /api/reservations/:id/status', () => {
     ...overrides,
   });
 
-  it('el proveedor aprueba una reserva con precio → queda approved esperando pago', async () => {
+  it('el proveedor aprueba una reserva con precio → approved + checkout + email al guest', async () => {
     mockGetReservationById.mockResolvedValue(reservation());
 
     const res = makeRes();
@@ -252,9 +262,51 @@ describe('PUT /api/reservations/:id/status', () => {
     );
 
     expect(mockUpdateReservationStatus).toHaveBeenCalledWith(50, 'approved', 'pending');
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'approved' })
+    expect(mockCreateCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ reservationId: 50, amount: 200, providerId: 2 })
     );
+    expect(mockUpdateReservationCheckout).toHaveBeenCalledWith(
+      50,
+      'https://mp.com/checkout/1'
+    );
+    expect(mockSendReservationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'approved',
+        checkoutUrl: 'https://mp.com/checkout/1',
+      })
+    );
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'approved', checkout_url: 'https://mp.com/checkout/1' })
+    );
+  });
+
+  it('si el proveedor no conectó MercadoPago, aprueba igual y avisa con warning', async () => {
+    mockGetReservationById.mockResolvedValue(reservation());
+    mockCreateCheckout.mockRejectedValue(
+      new (require('../services/mercadopago').CheckoutError)(
+        'vendor_not_connected',
+        'El organizador todavía no vinculó su cuenta de MercadoPago.',
+        402
+      )
+    );
+
+    const res = makeRes();
+    await statusHandler(
+      { params: { id: '50' }, body: { status: 'approved' }, user: { userId: 2 } },
+      res,
+      jest.fn()
+    );
+
+    expect(mockUpdateReservationStatus).toHaveBeenCalledWith(50, 'approved', 'pending');
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'approved',
+        checkout_url: null,
+        warning: expect.stringContaining('MercadoPago'),
+      })
+    );
+    // Sin link no hay email de pago.
+    expect(mockSendReservationEmail).not.toHaveBeenCalled();
   });
 
   it('el proveedor aprueba un evento gratis → confirmed + cupo + email', async () => {
@@ -398,6 +450,35 @@ describe('POST /api/reservations/:id/checkout/mercadopago', () => {
 
     expect(res.status).toHaveBeenCalledWith(409);
     expect(mockCreateCheckout).not.toHaveBeenCalled();
+  });
+
+  it('reutiliza el checkout existente en vez de crear otra preferencia', async () => {
+    mockGetReservationById.mockResolvedValue({
+      id: 50,
+      user_id: 28,
+      provider_id: 2,
+      status: 'approved',
+      event_id: 11,
+      event_title: 'Cumple',
+      total_price: '200.00',
+      number_of_spots: 1,
+      checkout_url: 'https://mp.com/checkout/existente',
+    });
+
+    const res = makeRes();
+    await checkoutHandler(
+      { params: { id: '50' }, body: {}, user: { userId: 28 } },
+      res,
+      jest.fn()
+    );
+
+    expect(mockCreateCheckout).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        init_point: 'https://mp.com/checkout/existente',
+        reused: true,
+      })
+    );
   });
 });
 

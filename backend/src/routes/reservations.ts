@@ -153,7 +153,7 @@ router.post('/', authenticateJWT, validateCreateReservation, handleValidationErr
                         eventTime: event.start_time,
                         numberOfSpots: spots,
                         totalPrice,
-                        appUrl: appUrl('/(tabs)/services'),
+                        appUrl: appUrl('/services'),
                     });
                 }
 
@@ -268,13 +268,79 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
             }
             // Con precio: queda aprobada y esperando el pago.
             await ReservationModel.updateReservationStatus(id, 'approved', 'pending');
+
+            // Generamos el link de pago de MercadoPago con el token del
+            // proveedor (el dinero entra a la cuenta del organizador y la
+            // comisión de la plataforma se separa con marketplace_fee).
+            // Si el proveedor todavía no vinculó MP, la reserva igual queda
+            // aprobada y el link se puede generar después.
+            let checkoutUrl: string | null = reservation.checkout_url || null;
+            let warning: string | undefined;
+
+            if (!checkoutUrl) {
+                try {
+                    const checkout = await createReservationCheckout({
+                        reservationId: id,
+                        providerId: reservation.provider_id,
+                        buyerId: reservation.user_id,
+                        amount: Number(reservation.total_price) || 0,
+                        title: reservation.event_title || `Reserva #${id}`,
+                        payerEmail: reservation.user_email,
+                        payerName: reservation.user_name,
+                        backUrls: {
+                            success: appUrl('/calendar'),
+                            failure: appUrl('/calendar'),
+                            pending: appUrl('/calendar'),
+                        },
+                    });
+                    checkoutUrl = checkout.initPoint || null;
+                    if (checkoutUrl) {
+                        await ReservationModel.updateReservationCheckout(id, checkoutUrl);
+                    }
+                } catch (err: any) {
+                    if (err instanceof CheckoutError) {
+                        warning = err.message;
+                    } else {
+                        console.error('[reservations] error generando el checkout:', err);
+                        warning = 'No se pudo generar el link de pago. Reintentá en un momento.';
+                    }
+                }
+            }
+
             await notifyUser(
                 reservation.user_id,
                 'Reserva aprobada',
-                `Tu reserva para "${reservation.event_title}" fue aprobada. Completá el pago para confirmarla.`,
+                checkoutUrl
+                    ? `Tu reserva para "${reservation.event_title}" fue aprobada. Te enviamos el link de pago por email.`
+                    : `Tu reserva para "${reservation.event_title}" fue aprobada. Te avisamos cuando esté listo el link de pago.`,
                 'reservation'
             );
-            return res.json({ message: 'Reservation approved', status: 'approved', paymentStatus: 'pending' });
+
+            // Al guest le llega el email con el link para formalizar el pago.
+            if (checkoutUrl) {
+                await sendReservationEmail({
+                    guestName: reservation.user_name || 'Alguien',
+                    guestEmail: reservation.user_email || '',
+                    eventTitle: reservation.event_title || 'Evento',
+                    eventDate: reservation.event_date || '',
+                    eventTime: reservation.event_start_time || '',
+                    eventLocation: reservation.event_location || '',
+                    providerName: reservation.provider_name || 'Club Sincrónica',
+                    numberOfSpots: Number(reservation.number_of_spots) || 1,
+                    totalPrice: Number(reservation.total_price) || 0,
+                    status: 'approved',
+                    checkoutUrl,
+                    appUrl: appUrl('/calendar'),
+                });
+            }
+
+            return res.json({
+                message: 'Reservation approved',
+                status: 'approved',
+                paymentStatus: 'pending',
+                checkout_url: checkoutUrl,
+                ...(warning ? { warning } : {}),
+            });
         }
 
         // ── Rechazar ──────────────────────────────────────────────────────
@@ -369,6 +435,23 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
             return res.status(400).json({ error: 'This reservation has no amount to charge.' });
         }
 
+        // La reserva queda esperando el pago.
+        if (reservation.status === 'pending') {
+            await ReservationModel.updateReservationStatus(id, 'approved', 'pending');
+        }
+
+        // Si ya hay una preferencia viva, la reutilizamos: no queremos que
+        // elguesta pueda pagar dos veces por la misma reserva.
+        if (reservation.checkout_url) {
+            return res.json({
+                init_point: reservation.checkout_url,
+                sandbox_init_point: null,
+                preference_id: null,
+                checkout_url: reservation.checkout_url,
+                reused: true,
+            });
+        }
+
         const result = await createReservationCheckout({
             reservationId: id,
             providerId: reservation.provider_id,
@@ -377,13 +460,31 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
             title: reservation.event_title || `Reserva #${id}`,
             payerEmail: req.body?.payer?.email || reservation.user_email,
             payerName: req.body?.payer?.name || reservation.user_name,
-            backUrls: req.body?.back_urls,
+            backUrls: req.body?.back_urls || {
+                success: appUrl('/calendar'),
+                failure: appUrl('/calendar'),
+                pending: appUrl('/calendar'),
+            },
         });
 
-        // La reserva queda esperando el pago.
-        if (reservation.status === 'pending') {
-            await ReservationModel.updateReservationStatus(id, 'approved', 'pending');
-        }
+        await ReservationModel.updateReservationCheckout(id, result.initPoint);
+
+        // Si el link se generó desde el botón "Cobrar", el guest todavía
+        // no tiene el email: se lo mandamos ahora.
+        await sendReservationEmail({
+            guestName: reservation.user_name || 'Alguien',
+            guestEmail: reservation.user_email || '',
+            eventTitle: reservation.event_title || 'Evento',
+            eventDate: reservation.event_date || '',
+            eventTime: reservation.event_start_time || '',
+            eventLocation: reservation.event_location || '',
+            providerName: reservation.provider_name || 'Club Sincrónica',
+            numberOfSpots: Number(reservation.number_of_spots) || 1,
+            totalPrice: amount,
+            status: 'approved',
+            checkoutUrl: result.initPoint,
+            appUrl: appUrl('/calendar'),
+        });
 
         res.json({
             init_point: result.initPoint,
@@ -391,6 +492,7 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
             preference_id: result.preferenceId,
             app_fee: result.appFeeAmount,
             provider_amount: result.providerAmount,
+            checkout_url: result.initPoint,
         });
     } catch (error: any) {
         if (error instanceof CheckoutError) {
