@@ -257,4 +257,52 @@ describe('webhook de MercadoPago', () => {
     expect(mockGetReservationById).toHaveBeenCalledWith(77);
     expect(mockUpdateReservationStatus).toHaveBeenCalledWith(77, 'confirmed', 'paid');
   });
+
+  it('acepta el formato IPN (sin firma) pero sólo si el pago es nuestro', async () => {
+    // Aviso IPN: ?id=9001&topic=payment — no se puede validar con el secret.
+    mockPaymentGet.mockResolvedValue({
+      id: '9001',
+      status: 'approved',
+      preference_id: 'pref-1',
+      external_reference: 'reservation:77',
+    });
+    // Pero el pago NO está en nuestra tabla de transacciones.
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('mp_access_token')) return [{ mp_access_token: 'token-del-proveedor' }];
+      if (sql.includes('booking_id')) return [];
+      return [];
+    });
+
+    const res = await callWebhook(
+      {},
+      { 'x-signature': 'ts=1,v1=deadbeef', 'x-request-id': 'req-1' },
+      { id: '9001', topic: 'payment' }
+    );
+
+    // No se rechaza (MP dejaría de reintentar) pero tampoco se confirma nada.
+    expect(res.sendStatus).toHaveBeenCalledWith(200);
+    expect(mockUpdateReservationStatus).not.toHaveBeenCalled();
+  });
+
+  it('el aviso IPN sí confirma un pago que está en nuestras transacciones', async () => {
+    mockPaymentGet.mockResolvedValue({
+      id: '9001',
+      status: 'approved',
+      preference_id: 'pref-1',
+      external_reference: 'reservation:77',
+    });
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('mp_access_token')) return [{ mp_access_token: 'token-del-proveedor' }];
+      if (sql.includes('booking_id')) return [{ booking_id: 77 }];
+      return [];
+    });
+
+    await callWebhook(
+      {},
+      { 'x-signature': 'ts=1,v1=deadbeef', 'x-request-id': 'req-1' },
+      { id: '9001', topic: 'payment' }
+    );
+
+    expect(mockUpdateReservationStatus).toHaveBeenCalledWith(77, 'confirmed', 'paid');
+  });
 });

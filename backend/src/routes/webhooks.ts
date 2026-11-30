@@ -65,6 +65,14 @@ router.post('/stripe', express.raw({ type: 'application/json' }), async (req: Re
 
 // MercadoPago webhook endpoint
 router.post('/mercadopago', express.json(), async (req: Request, res: Response) => {
+  // MercadoPago manda el MISMO evento en dos formatos:
+  //  - Webhooks (firmado):  ?data.id=<id>&type=<topic>  + x-signature
+  //  - IPN (legacy, sin firma de webhooks): ?id=<id>&topic=<topic>
+  // El de IPN no se puede validar con el secret de webhooks (la doc oficial lo
+  // dice), así que se acepta SIN firma, pero el contenido no se confía: el pago
+  // se lee de la API de MP y sólo se actsúa sobre pagos que creamos nosotros.
+  const isIpnNotice = isIpnStyle(req);
+
   // Validate MercadoPago HMAC-SHA256 signature
   const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET;
   // Signature verification is REQUIRED in production.
@@ -73,6 +81,10 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
       return res.status(500).send('MERCADOPAGO_WEBHOOK_SECRET not set in production — rejecting unverified webhook');
     }
     console.warn('MERCADOPAGO_WEBHOOK_SECRET not set — skipping signature verification (development only)');
+  } else if (isIpnNotice) {
+    console.warn(
+      'MercadoPago webhook: aviso en formato IPN (sin firma de webhooks) — se verifica contra la API de MP'
+    );
   } else {
     const xSignature = req.headers['x-signature'] as string | undefined;
     const xRequestId = req.headers['x-request-id'] as string | undefined;
@@ -121,7 +133,12 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
   });
   try {
     // El tipo y el id pueden venir en el query o en el body.
-    const type = (req.query?.type as string) || req.body?.type;
+    // Formato webhooks: ?data.id=<id>&type=<topic>
+    // Formato IPN:       ?id=<id>&topic=<topic>
+    const type =
+      (req.query?.type as string) ||
+      (req.query?.topic as string) ||
+      req.body?.type;
     const data = req.body?.data || {};
     const eventId = resolveEventId(req);
 
@@ -149,10 +166,13 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
 
       // Si el pago corresponde a una reserva de evento, la confirmamos:
       // liberamos el cupo, avisamos al cliente y mandamos el email.
+      // En el formato IPN (sin firma) sólo se acepta un pago que tengamos en
+      // `transactions`: el aviso no se confía, se consulta la API de MP.
       const reservationId = await resolveReservationId(
         payment || data,
         paymentId,
-        preferenceId
+        preferenceId,
+        { allowExternalReference: !isIpnNotice }
       );
       if (status === 'approved' && reservationId) {
         await confirmReservation(reservationId, paymentId);
@@ -212,17 +232,23 @@ async function fetchPaymentWithAnyToken(paymentId: string): Promise<any | null> 
  * Encuentra la reserva de un pago.
  *
  * 1) Por `external_reference` (`reservation:<id>`), que es lo más directo.
+ *    Sólo si el aviso viene firmado (en formato IPN no se confía en él).
  * 2) Por la transacción: la fila guarda el id de la PREFERENCIA (no el del
  *    pago), así que se buscan los dos.
  */
 async function resolveReservationId(
   payment: any,
   paymentId: string,
-  preferenceId?: string | null
+  preferenceId?: string | null,
+  options: { allowExternalReference?: boolean } = {}
 ): Promise<number | null> {
-  const ref = payment?.external_reference;
-  const match = typeof ref === 'string' ? ref.match(/^reservation:(\d+)$/) : null;
-  if (match) return Number(match[1]);
+  const allowExternalReference = options.allowExternalReference !== false;
+
+  if (allowExternalReference) {
+    const ref = payment?.external_reference;
+    const match = typeof ref === 'string' ? ref.match(/^reservation:(\d+)$/) : null;
+    if (match) return Number(match[1]);
+  }
 
   try {
     const { query } = require('../db/postgres-client');
@@ -242,6 +268,17 @@ async function resolveReservationId(
 }
 
 /**
+ * ¿El aviso viene en el formato legacy IPN (`?id=...&topic=...`)?
+ *
+ * Ese formato no se puede validar con el secret de webhooks.
+ */
+function isIpnStyle(req: any): boolean {
+  const q = req.query || {};
+  const tieneQueryFirmada = Boolean(q['data.id'] || q.data_id);
+  return Boolean(q.id) && !tieneQueryFirmada;
+}
+
+/**
  * Saca el id del recurso notificado.
  *
  * MercadoPago lo manda en el query string (`?data_id=123&type=payment`) y es
@@ -257,6 +294,7 @@ function resolveEventId(req: any): string {
     q.dataId,
     req.body?.data?.id,
   ];
+  if (isIpnStyle(req)) candidatos.push(q.id);
   for (const c of candidatos) {
     if (c !== undefined && c !== null && String(c).trim() !== '') {
       return String(c).trim();
