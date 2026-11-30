@@ -10,7 +10,6 @@ const router = express.Router();
 
 // MercadoPago client — SDK v2
 const mpAccessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
-const mpClient = mpAccessToken ? new MercadoPagoConfig({ accessToken: mpAccessToken }) : null;
 
 // Stripe webhook endpoint
 router.post('/stripe', express.raw({ type: 'application/json' }), async (req: Request, res: Response) => {
@@ -99,7 +98,14 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
     const manifest = `id:${dataId};request-id:${xRequestId};ts:${ts};`;
     const expected = crypto.createHmac('sha256', secret).update(manifest).digest('hex');
 
-    if (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1))) {
+    // `timingSafeEqual` tira si los buffers tienen distinta longitud: una
+    // firma manipulada podría tumbar el endpoint (500) en vez de rechazarse.
+    const expectedBuf = Buffer.from(expected);
+    const receivedBuf = Buffer.from(v1);
+    if (
+      expectedBuf.length !== receivedBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, receivedBuf)
+    ) {
       console.error('MercadoPago webhook: signature verification failed');
       return res.status(400).send('Invalid signature');
     }
@@ -108,29 +114,32 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
   // MercadoPago sends payment notifications here
   console.log('MercadoPago webhook received:', req.body);
   try {
-    // MercadoPago sends topic and id, you may need to fetch payment status
     const { data, type } = req.body;
-    if (type === 'payment' && data && data.id) {
-      // Fetch payment details from MercadoPago API using SDK v2
+    if ((type === 'payment' || type === 'order') && data && data.id) {
       const paymentId = data.id.toString();
-      let status = req.body.action || 'unknown';
-      try {
-        if (mpClient) {
-          const mpPayment = new MPPayment(mpClient);
-          const payment = await mpPayment.get({ id: paymentId });
-          status = payment.status || status;
-        } else {
-          console.warn('MERCADOPAGO_ACCESS_TOKEN not set — skipping MercadoPago API fetch in webhook');
-        }
-      } catch (err) {
-        console.warn('MercadoPago API fetch failed:', err);
+
+      // El pago se creó con el token del PROVIDER (marketplace), así que el
+      // token de la app puede no servir: probamos los tokens conectados.
+      const payment = await fetchPaymentWithAnyToken(paymentId);
+      const status = payment?.status || 'unknown';
+      const preferenceId = payment?.preference_id || null;
+
+      if (payment) {
+        await updateTransactionStatus('mercadopago', preferenceId || paymentId, status);
+        await updateTransactionStatus('mercadopago', paymentId, status);
+      } else {
+        console.warn(
+          `[webhook] no se pudo leer el pago ${paymentId}: se procesa solo con los datos de la notificación`
+        );
       }
-      await updateTransactionStatus('mercadopago', paymentId, status);
 
       // Si el pago corresponde a una reserva de evento, la confirmamos:
       // liberamos el cupo, avisamos al cliente y mandamos el email.
-      if (status === 'approved') {
-        await confirmReservationFromPayment(paymentId);
+      const reservationId = await resolveReservationId(payment, paymentId, preferenceId);
+      if (status === 'approved' && reservationId) {
+        await confirmReservation(reservationId, paymentId);
+      } else if (status === 'approved') {
+        console.warn(`[webhook] pago ${paymentId} aprobado sin reserva asociada`);
       }
     }
   } catch (err) {
@@ -140,35 +149,89 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
 });
 
 /**
+ * Lee un pago de MercadoPago probando los tokens disponibles.
+ *
+ * El token de la app es el primero; después se prueban los tokens de los
+ * proveedores conectados, porque en el modelo marketplace el pago se crea
+ * con el token del proveedor y el de la app puede no tener acceso.
+ */
+async function fetchPaymentWithAnyToken(paymentId: string): Promise<any | null> {
+  const tokens: string[] = [];
+  if (mpAccessToken) tokens.push(mpAccessToken);
+
+  try {
+    const { query } = require('../db/postgres-client');
+    const rows = await query(
+      `SELECT mp_access_token FROM users WHERE mp_access_token IS NOT NULL LIMIT 25`
+    );
+    for (const row of rows) {
+      if (row.mp_access_token && !tokens.includes(row.mp_access_token)) {
+        tokens.push(row.mp_access_token);
+      }
+    }
+  } catch (err: any) {
+    console.warn('[webhook] no se pudieron listar los tokens de los proveedores:', err?.message);
+  }
+
+  for (const token of tokens) {
+    try {
+      const client = new MercadoPagoConfig({ accessToken: token });
+      const payment = await new MPPayment(client).get({ id: paymentId });
+      if (payment?.id) return payment;
+    } catch (err: any) {
+      // Ese token no puede leer este pago: probamos el siguiente.
+    }
+  }
+
+  console.warn(`[webhook] ningún token pudo leer el pago ${paymentId}`);
+  return null;
+}
+
+/**
+ * Encuentra la reserva de un pago.
+ *
+ * 1) Por `external_reference` (`reservation:<id>`), que es lo más directo.
+ * 2) Por la transacción: la fila guarda el id de la PREFERENCIA (no el del
+ *    pago), así que se buscan los dos.
+ */
+async function resolveReservationId(
+  payment: any,
+  paymentId: string,
+  preferenceId?: string | null
+): Promise<number | null> {
+  const ref = payment?.external_reference;
+  const match = typeof ref === 'string' ? ref.match(/^reservation:(\d+)$/) : null;
+  if (match) return Number(match[1]);
+
+  try {
+    const { query } = require('../db/postgres-client');
+    const ids = [paymentId, preferenceId].filter(Boolean);
+    if (ids.length === 0) return null;
+    const rows = await query(
+      `SELECT booking_id FROM transactions
+        WHERE payment_provider = 'mercadopago' AND payment_id = ANY($1)
+        LIMIT 1`,
+      [ids]
+    );
+    return rows[0]?.booking_id ? Number(rows[0].booking_id) : null;
+  } catch (err: any) {
+    console.error('[webhook] no se pudo resolver la reserva del pago:', err?.message);
+    return null;
+  }
+}
+
+/**
  * Confirma la reserva asociada a un pago de MercadoPago aprobado.
  *
- * La reserva se localiza por `transactions.booking_id` (la transacción que
- * se creó junto al checkout). Es idempotente: si ya estaba confirmada,
- * no vuelve a sumar cupos ni a mandar el email.
+ * Es idempotente: si ya estaba confirmada, no vuelve a sumar cupos ni a
+ * mandar el email.
  */
-async function confirmReservationFromPayment(paymentId: string) {
+async function confirmReservation(reservationId: number, paymentId: string) {
   const { query } = require('../db/postgres-client');
   const ReservationModel = require('../models/reservation');
   const { sendReservationEmail } = require('../services/email');
 
   try {
-    const txRows: any[] = await query(
-      `SELECT booking_id, metadata, amount FROM transactions
-       WHERE payment_provider = 'mercadopago' AND payment_id = $1 LIMIT 1`,
-      [paymentId]
-    );
-    const tx = txRows[0];
-    if (!tx || !tx.booking_id) return;
-
-    let metadata: any = {};
-    try {
-      metadata = typeof tx.metadata === 'string' ? JSON.parse(tx.metadata) : (tx.metadata || {});
-    } catch {
-      metadata = {};
-    }
-    if (metadata?.resource !== 'reservation') return;
-
-    const reservationId = Number(tx.booking_id);
     const reservation = await ReservationModel.getReservationById(reservationId);
     if (!reservation) return;
 
