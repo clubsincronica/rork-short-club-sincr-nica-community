@@ -15,6 +15,11 @@ jest.mock('nodemailer', () => ({
   },
 }));
 
+jest.mock('../services/gmail-api', () => ({
+  isGmailApiConfigured: jest.fn(() => false),
+  sendViaGmailApi: jest.fn().mockResolvedValue(true),
+}));
+
 describe('firma de los correos', () => {
   beforeEach(() => {
     mockSendMail.mockClear();
@@ -55,5 +60,31 @@ describe('firma de los correos', () => {
     const sent = mockSendMail.mock.calls[0][0];
     expect(sent.text).toContain('Equipo de Club Sincrónica');
     expect(sent.text).toContain('Ozzy');
+  });
+
+  it('usa la Gmail API cuando está configurada y firma igual', async () => {
+    const gmail = require('../services/gmail-api');
+    gmail.isGmailApiConfigured.mockReturnValue(true);
+    gmail.sendViaGmailApi.mockResolvedValue(true);
+
+    const { sendMail } = require('../services/email');
+    const ok = await sendMail({
+      to: 'invitado@example.com',
+      subject: 'Reserva confirmada',
+      text: 'Hola',
+      html: '<p>Hola</p>',
+    });
+
+    expect(ok).toBe(true);
+    expect(gmail.sendViaGmailApi).toHaveBeenCalledTimes(1);
+    expect(mockSendMail).not.toHaveBeenCalled();
+
+    const sent = gmail.sendViaGmailApi.mock.calls[0][0];
+    expect(sent.text).toContain('Equipo de Club Sincrónica');
+    expect(sent.text).toContain('Ozzy');
+    expect(sent.html).toContain('Equipo de Club Sincrónica');
+    expect(sent.html).toContain('Ozzy');
+
+    gmail.isGmailApiConfigured.mockReturnValue(false);
   });
 });

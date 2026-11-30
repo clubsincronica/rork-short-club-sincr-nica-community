@@ -15,15 +15,23 @@
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 
+import { isGmailApiConfigured, sendViaGmailApi } from './gmail-api';
+
 const FROM =
   process.env.EMAIL_FROM || 'Club Sincrónica <clubsincronica@gmail.com>';
 
 let transporter: Transporter | null = null;
 let transporterChecked = false;
 
-/** Devuelve `true` si hay credenciales SMTP configuradas. */
+/**
+ * Devuelve `true` si hay alguna forma de enviar correo configurada:
+ * la Gmail API (HTTPS, funciona en el hosting) o el SMTP de Gmail.
+ */
 export function isEmailConfigured(): boolean {
-  return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+  return (
+    isGmailApiConfigured() ||
+    Boolean(process.env.SMTP_USER && process.env.SMTP_PASS)
+  );
 }
 
 function getTransporter(): Transporter | null {
@@ -84,6 +92,22 @@ export interface SendMailOptions {
  * como `false` para que el llamador pueda seguir con el flujo de negocio.
  */
 export async function sendMail(options: SendMailOptions): Promise<boolean> {
+  const text = `${options.text}${SIGNATURE_TEXT}`;
+  const html = options.html ? `${options.html}${SIGNATURE_HTML}` : undefined;
+
+  // Camino principal: Gmail API (HTTPS). El SMTP es el plan B porque en el
+  // hosting los puertos SMTP están bloqueados y la conexión se cuelga.
+  if (isGmailApiConfigured()) {
+    const sent = await sendViaGmailApi({
+      to: options.to,
+      subject: options.subject,
+      text,
+      html,
+    });
+    if (sent) return true;
+    console.error('[email] Gmail API falló: se intenta el SMTP de respaldo.');
+  }
+
   const client = getTransporter();
   if (!client) {
     console.warn(
@@ -97,8 +121,8 @@ export async function sendMail(options: SendMailOptions): Promise<boolean> {
       from: FROM,
       to: options.to,
       subject: options.subject,
-      text: `${options.text}${SIGNATURE_TEXT}`,
-      html: options.html ? `${options.html}${SIGNATURE_HTML}` : undefined,
+      text,
+      html,
     });
     console.log(`[email] enviado a ${options.to}: "${options.subject}"`);
     return true;
