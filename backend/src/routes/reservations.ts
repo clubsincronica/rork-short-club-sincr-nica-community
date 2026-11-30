@@ -562,6 +562,43 @@ router.post('/:id/confirm', authenticateJWT, async (req: any, res: express.Respo
     }
 });
 
+/**
+ * Elimina una reserva que todavía no fue cobrada.
+ *
+ * - el cliente puede borrar su propia solicitud,
+ * - el organizador puede borrar una reserva de su evento,
+ * - un admin puede borrar cualquiera.
+ *
+ * Una reserva `confirmed` no se borra: primero hay que cancelarla, para
+ * liberar el cupo y conservar el registro del cobro.
+ */
+router.delete('/:id', authenticateJWT, async (req: any, res: express.Response) => {
+    try {
+        const id = parseInt(req.params.id);
+        const reservation = await ReservationModel.getReservationById(id);
+        if (!reservation) return res.status(404).json({ error: 'Reservation not found' });
+
+        const isOwner = reservation.user_id === req.user.userId;
+        const isProvider = reservation.provider_id === req.user.userId;
+        const isAdmin = req.user.role === 'admin' || req.user.role === 'superuser';
+        if (!isOwner && !isProvider && !isAdmin) {
+            return res.status(403).json({ error: 'Forbidden' });
+        }
+
+        if (reservation.status === 'confirmed') {
+            return res.status(409).json({
+                error: 'confirmed_reservation',
+                message: 'Cancelá la reserva antes de eliminarla: el cupo se libera al cancelar.',
+            });
+        }
+
+        await ReservationModel.deleteReservation(id);
+        res.json({ message: 'Reservation deleted', id });
+    } catch (error: any) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
 // Update attendance status
 router.put('/:id/attendance', authenticateJWT, async (req: any, res: express.Response) => {
     try {

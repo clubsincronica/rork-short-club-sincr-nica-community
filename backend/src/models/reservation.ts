@@ -199,6 +199,15 @@ export async function adjustEventParticipants(eventId: number, delta: number) {
     );
 }
 
+/**
+ * Elimina una reserva.
+ * Solo se usa para solicitudes que todavía no se cobraron: las confirmadas
+ * se cancelan (para liberar el cupo y dejar registro del cobro).
+ */
+export async function deleteReservation(id: number) {
+    await query(`DELETE FROM reservations WHERE id = $1`, [id]);
+}
+
 /** Resumen para las tabs del panel de reservas del proveedor. */
 export async function countReservationsByStatus(providerId: number) {
     const rows = await query(

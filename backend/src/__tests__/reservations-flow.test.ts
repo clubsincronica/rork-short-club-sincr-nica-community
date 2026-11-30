@@ -9,6 +9,7 @@ const mockQuery = jest.fn();
 const mockCreateReservation = jest.fn();
 const mockUpdateReservationStatus = jest.fn();
 const mockUpdateReservationCheckout = jest.fn();
+const mockDeleteReservation = jest.fn();
 const mockAdjustEventParticipants = jest.fn();
 const mockCountHeldSpots = jest.fn();
 const mockGetReservationById = jest.fn();
@@ -26,6 +27,7 @@ jest.mock('../models/reservation', () => ({
   createReservation: mockCreateReservation,
   updateReservationStatus: mockUpdateReservationStatus,
   updateReservationCheckout: mockUpdateReservationCheckout,
+  deleteReservation: mockDeleteReservation,
   adjustEventParticipants: mockAdjustEventParticipants,
   countHeldSpots: mockCountHeldSpots,
   getReservationById: mockGetReservationById,
@@ -100,6 +102,7 @@ const statusHandler = findHandler('put', '/:id/status');
 const confirmHandler = findHandler('post', '/:id/confirm');
 const checkoutHandler = findHandler('post', '/:id/checkout/mercadopago');
 const providerHandler = findHandler('get', '/provider/:userId');
+const deleteHandler = findHandler('delete', '/:id');
 
 function makeRes(overrides: any = {}) {
   const res: any = {
@@ -127,6 +130,7 @@ beforeEach(() => {
   mockCreateReservation.mockReset();
   mockUpdateReservationStatus.mockReset();
   mockUpdateReservationCheckout.mockReset();
+  mockDeleteReservation.mockReset();
   mockAdjustEventParticipants.mockReset();
   mockCountHeldSpots.mockReset();
   mockGetReservationById.mockReset();
@@ -534,8 +538,69 @@ describe('POST /api/reservations/:id/confirm', () => {
   });
 });
 
-describe('GET /api/reservations/provider/:userId', () => {
-  it('devuelve las reservas reales y el resumen por estado', async () => {
+describe('DELETE /api/reservations/:id', () => {
+  it('el cliente puede borrar su propia solicitud pendiente', async () => {
+    mockGetReservationById.mockResolvedValue({
+      id: 50,
+      user_id: 28,
+      provider_id: 2,
+      status: 'pending',
+      total_price: '200.00',
+    });
+
+    const res = makeRes();
+    await deleteHandler(
+      { params: { id: '50' }, user: { userId: 28 } },
+      res,
+      jest.fn()
+    );
+
+    expect(mockDeleteReservation).toHaveBeenCalledWith(50);
+    expect(res.status).not.toHaveBeenCalledWith(403);
+  });
+
+  it('un tercero no puede borrar la reserva', async () => {
+    mockGetReservationById.mockResolvedValue({
+      id: 50,
+      user_id: 28,
+      provider_id: 2,
+      status: 'pending',
+      total_price: '200.00',
+    });
+
+    const res = makeRes();
+    await deleteHandler(
+      { params: { id: '50' }, user: { userId: 99 } },
+      res,
+      jest.fn()
+    );
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mockDeleteReservation).not.toHaveBeenCalled();
+  });
+
+  it('no deja borrar una reserva confirmada (hay que cancelarla)', async () => {
+    mockGetReservationById.mockResolvedValue({
+      id: 50,
+      user_id: 28,
+      provider_id: 2,
+      status: 'confirmed',
+      total_price: '200.00',
+    });
+
+    const res = makeRes();
+    await deleteHandler(
+      { params: { id: '50' }, user: { userId: 2 } },
+      res,
+      jest.fn()
+    );
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(mockDeleteReservation).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/reservations/provider/:userId', () => {  it('devuelve las reservas reales y el resumen por estado', async () => {
     mockGetReservationsByProviderId.mockResolvedValue([
       { id: 9, user_name: 'Marta de la Llosa', event_title: 'Cumple', status: 'pending' },
     ]);
