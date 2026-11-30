@@ -442,13 +442,30 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
 
         // Si ya hay una preferencia viva, la reutilizamos: no queremos que
         // elguesta pueda pagar dos veces por la misma reserva.
+        // Pero sí le reenviamos el link por email: el guest puede haberlo
+        // perdido, o el mail puede haber fallado cuando se generó.
         if (reservation.checkout_url) {
+            const emailed = await sendReservationEmail({
+                guestName: reservation.user_name || 'Alguien',
+                guestEmail: reservation.user_email || '',
+                eventTitle: reservation.event_title || 'Evento',
+                eventDate: reservation.event_date || '',
+                eventTime: reservation.event_start_time || '',
+                eventLocation: reservation.event_location || '',
+                providerName: reservation.provider_name || 'Club Sincrónica',
+                numberOfSpots: Number(reservation.number_of_spots) || 1,
+                totalPrice: amount,
+                status: 'approved',
+                checkoutUrl: reservation.checkout_url,
+                appUrl: appUrl('/calendar'),
+            });
             return res.json({
                 init_point: reservation.checkout_url,
                 sandbox_init_point: null,
                 preference_id: null,
                 checkout_url: reservation.checkout_url,
                 reused: true,
+                emailed,
             });
         }
 

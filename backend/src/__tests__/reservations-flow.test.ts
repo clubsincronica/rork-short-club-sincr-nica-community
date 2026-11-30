@@ -484,6 +484,39 @@ describe('POST /api/reservations/:id/checkout/mercadopago', () => {
       })
     );
   });
+
+  it('reenvía el link de pago por email cuando la preferencia ya existe', async () => {
+    mockGetReservationById.mockResolvedValue({
+      id: 50,
+      user_id: 28,
+      provider_id: 2,
+      status: 'approved',
+      event_id: 11,
+      event_title: 'Cumple',
+      total_price: '200.00',
+      number_of_spots: 1,
+      checkout_url: 'https://mp.com/checkout/existente',
+    });
+    mockSendReservationEmail.mockResolvedValue(true);
+
+    const res = makeRes();
+    await checkoutHandler(
+      { params: { id: '50' }, body: {}, user: { userId: 28 } },
+      res,
+      jest.fn()
+    );
+
+    expect(mockCreateCheckout).not.toHaveBeenCalled();
+    expect(mockSendReservationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'approved',
+        checkoutUrl: 'https://mp.com/checkout/existente',
+      })
+    );
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ reused: true, emailed: true })
+    );
+  });
 });
 
 describe('POST /api/reservations/:id/confirm', () => {
@@ -538,8 +571,7 @@ describe('POST /api/reservations/:id/confirm', () => {
   });
 });
 
-describe('DELETE /api/reservations/:id', () => {
-  it('el cliente puede borrar su propia solicitud pendiente', async () => {
+describe('DELETE /api/reservations/:id', () => {  it('el cliente puede borrar su propia solicitud pendiente', async () => {
     mockGetReservationById.mockResolvedValue({
       id: 50,
       user_id: 28,
