@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Linking, ActivityIndicator, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Star, Calendar, DollarSign, Users, ShoppingCart, Bell, MessageSquare, Clock, CreditCard, ChevronRight, Package, TrendingUp, AlertCircle, CheckCircle, Plus, QrCode, Building } from 'lucide-react-native';
+import { Star, Calendar, DollarSign, Users, ShoppingCart, Bell, MessageSquare, Clock, CreditCard, ChevronRight, Package, TrendingUp, AlertCircle, CheckCircle, Plus, QrCode, Building, RefreshCw } from 'lucide-react-native';
 import { useUser } from '@/hooks/user-store';
 import { useCalendar } from '@/hooks/calendar-store';
 import { Colors } from '@/constants/colors';
@@ -10,12 +10,38 @@ import { formatPrice } from '@/constants/currency';
 import { router } from 'expo-router';
 
 type ServiceSection = 'overview' | 'calendar' | 'reservations' | 'cart' | 'followup' | 'notifications';
+type ReservationTab = 'pending' | 'confirmed' | 'closed';
+
+/** Etiquetas y colores por estado de reserva (máquina de estados del backend). */
+const RESERVATION_STATUS_META: Record<
+  string,
+  { label: string; color: string }
+> = {
+  pending: { label: 'Pendiente de aprobación', color: Colors.warning },
+  approved: { label: 'Aprobada · falta el pago', color: Colors.secondaryLight },
+  confirmed: { label: 'Confirmada', color: Colors.successText },
+  rejected: { label: 'Rechazada', color: Colors.danger },
+  cancelled: { label: 'Cancelada', color: Colors.textLight },
+};
 
 export default function ServicesScreen() {
   const insets = useSafeAreaInsets();
   const { currentUser } = useUser();
-  const { events, userEvents, upcomingEvents } = useCalendar();
+  const {
+    events,
+    userEvents,
+    upcomingEvents,
+    providerReservations,
+    approveReservation,
+    rejectReservation,
+    confirmReservation,
+    checkoutReservation,
+    refreshProviderReservations,
+  } = useCalendar();
   const [activeSection, setActiveSection] = useState<ServiceSection>('overview');
+  const [reservationTab, setReservationTab] = useState<ReservationTab>('pending');
+  const [busyReservationId, setBusyReservationId] = useState<string | null>(null);
+  const [refreshingReservations, setRefreshingReservations] = useState(false);
 
 
   // Calculate real stats from calendar events
@@ -26,33 +52,43 @@ export default function ServicesScreen() {
     activeServices: userEvents.length,
   };
 
-  // Convert calendar events to reservation format for display
-  const upcomingReservations = upcomingEvents.slice(0, 3).map(event => {
-    const eventDate = new Date(event.date + ' ' + event.startTime);
-    const now = new Date();
-    const isToday = eventDate.toDateString() === now.toDateString();
-    const isTomorrow = eventDate.toDateString() === new Date(now.getTime() + 24 * 60 * 60 * 1000).toDateString();
-    
-    let dateDisplay = '';
-    if (isToday) {
-      dateDisplay = `Hoy, ${event.startTime}`;
-    } else if (isTomorrow) {
-      dateDisplay = `Mañana, ${event.startTime}`;
-    } else {
-      const month = eventDate.toLocaleDateString('es-ES', { month: 'short' });
-      const day = eventDate.getDate();
-      dateDisplay = `${month} ${day}, ${event.startTime}`;
-    }
-    
-    return {
-      id: event.id,
-      service: event.title,
-      client: event.currentParticipants > 0 ? `${event.currentParticipants} participante(s)` : 'Sin reservas',
-      date: dateDisplay,
-      status: event.currentParticipants > 0 ? 'confirmed' : 'pending',
-      price: event.price
-    };
-  });
+  // ── Reservas reales del organizador (API, sin mocks) ─────────────────────
+  const pendingReservations = providerReservations.filter(
+    (reservation) =>
+      reservation.status === 'pending' || reservation.status === 'approved'
+  );
+  const confirmedReservations = providerReservations.filter(
+    (reservation) => reservation.status === 'confirmed'
+  );
+  const closedReservations = providerReservations.filter(
+    (reservation) =>
+      reservation.status === 'rejected' || reservation.status === 'cancelled'
+  );
+
+  const reservationsByTab: Record<
+    ReservationTab,
+    typeof providerReservations
+  > = {
+    pending: pendingReservations,
+    confirmed: confirmedReservations,
+    closed: closedReservations,
+  };
+
+  const visibleReservations = reservationsByTab[reservationTab];
+
+  const formatReservationDate = (reservation: any) => {
+    const date = reservation?.event?.date;
+    const time = reservation?.event?.startTime;
+    if (!date) return 'Fecha a confirmar';
+    const [y, m, d] = String(date).split('-').map(Number);
+    const parsed = y && m && d ? new Date(y, m - 1, d) : new Date(date);
+    if (Number.isNaN(parsed.getTime())) return 'Fecha a confirmar';
+    const label = parsed.toLocaleDateString('es-AR', {
+      day: 'numeric',
+      month: 'short',
+    });
+    return time ? `${label} · ${time}` : label;
+  };
 
   const cartItems = [
     { id: '1', service: 'Curso de Mindfulness', price: 250, quantity: 1, provider: 'Centro Luz' },
@@ -70,6 +106,124 @@ export default function ServicesScreen() {
     { id: '1', name: 'Carlos Mendoza', lastSession: 'Hace 1 semana', service: 'Coaching Personal', notes: 'Seguimiento sobre objetivos' },
     { id: '2', name: 'Laura Díaz', lastSession: 'Hace 2 semanas', service: 'Terapia de Sanación', notes: 'Verificar progreso' },
   ];
+
+  // ── Acciones sobre las reservas ─────────────────────────────────────────
+  const handleApproveReservation = async (reservationId: string) => {
+    setBusyReservationId(reservationId);
+    try {
+      const result: any = await approveReservation(reservationId);
+      if (result?.warning) {
+        Alert.alert('Reserva aprobada', result.warning);
+      } else {
+        Alert.alert(
+          'Reserva aprobada',
+          'Le enviamos el link de pago al cliente por email.'
+        );
+      }
+    } catch (error: any) {
+      Alert.alert(
+        'No se pudo aprobar',
+        error?.message || 'Intentá de nuevo en un momento.'
+      );
+    } finally {
+      setBusyReservationId(null);
+    }
+  };
+
+  const handleRejectReservation = (reservationId: string) => {
+    Alert.alert(
+      'Rechazar reserva',
+      '¿Seguro que querés rechazarla? Le avisamos al cliente por email.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Rechazar',
+          style: 'destructive',
+          onPress: async () => {
+            setBusyReservationId(reservationId);
+            try {
+              await rejectReservation(reservationId);
+              Alert.alert('Reserva rechazada', 'Le avisamos al cliente por email.');
+            } catch (error: any) {
+              Alert.alert(
+                'No se pudo rechazar',
+                error?.message || 'Intentá de nuevo en un momento.'
+              );
+            } finally {
+              setBusyReservationId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleCheckoutReservation = async (reservationId: string) => {
+    setBusyReservationId(reservationId);
+    try {
+      const result: any = await checkoutReservation(reservationId);
+      const url = result?.init_point || result?.checkout_url;
+      if (!url) {
+        Alert.alert(
+          'Sin link de pago',
+          'No se pudo generar el link de MercadoPago. Intentá de nuevo.'
+        );
+        return;
+      }
+      await Linking.openURL(url);
+    } catch (error: any) {
+      Alert.alert(
+        'No se pudo generar el link',
+        error?.message || 'Intentá de nuevo en un momento.'
+      );
+    } finally {
+      setBusyReservationId(null);
+    }
+  };
+
+  const handleConfirmReservation = (reservationId: string) => {
+    Alert.alert(
+      'Marcar como pagada',
+      'Usá esto solo si el cliente ya pagó y el webhook no llegó.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Confirmar',
+          onPress: async () => {
+            setBusyReservationId(reservationId);
+            try {
+              await confirmReservation(reservationId);
+              Alert.alert(
+                'Reserva confirmada',
+                'Se liberó el cupo y le enviamos el email de confirmación.'
+              );
+            } catch (error: any) {
+              Alert.alert(
+                'No se pudo confirmar',
+                error?.message || 'Intentá de nuevo en un momento.'
+              );
+            } finally {
+              setBusyReservationId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleRefreshReservations = async () => {
+    setRefreshingReservations(true);
+    try {
+      await refreshProviderReservations();
+    } catch (error: any) {
+      Alert.alert(
+        'No se pudieron actualizar',
+        error?.message || 'Revisá tu conexión e intentá de nuevo.'
+      );
+    } finally {
+      setRefreshingReservations(false);
+    }
+  };
 
   const renderSectionButton = (section: ServiceSection, icon: React.ReactNode, title: string, subtitle: string, highlight?: boolean) => {
     if (!section.trim()) return null;
@@ -96,7 +250,7 @@ export default function ServicesScreen() {
     <View style={styles.overviewContainer}>
       <View style={styles.quickActions}>
         {renderSectionButton('calendar', <Calendar size={24} color={Colors.text} />, 'Mi Calendario', 'Ver disponibilidad y eventos', false)}
-        {renderSectionButton('reservations', <Clock size={24} color={Colors.secondary} />, 'Administrar Reservas', '3 reservas pendientes', true)}
+        {renderSectionButton('reservations', <Clock size={24} color={Colors.secondary} />, 'Administrar Reservas', pendingReservations.length === 1 ? '1 reserva pendiente' : `${pendingReservations.length} reservas pendientes`, true)}
         {renderSectionButton('cart', <ShoppingCart size={24} color={Colors.accent} />, 'Carrito y Pagos', '2 items - $340', false)}
         {renderSectionButton('followup', <MessageSquare size={24} color={Colors.accentLight} />, 'Seguimiento', '2 clientes para contactar', false)}
         {renderSectionButton('notifications', <Bell size={24} color={Colors.warning} />, 'Notificaciones', '2 nuevas notificaciones', true)}
@@ -119,22 +273,44 @@ export default function ServicesScreen() {
 
       <View style={styles.recentActivity}>
         <Text style={styles.sectionTitle}>Actividad Reciente</Text>
-        {upcomingReservations.slice(0, 2).map(reservation => (
-          <View key={reservation.id} style={styles.activityCard}>
-            <View style={styles.activityIcon}>
-              <Clock size={20} color={Colors.text} />
+        {providerReservations.slice(0, 2).map((reservation) => {
+          const meta = RESERVATION_STATUS_META[reservation.status] ?? {
+            label: reservation.status,
+            color: Colors.textLight,
+          };
+          return (
+            <View key={reservation.id} style={styles.activityCard}>
+              <View style={styles.activityIcon}>
+                <Clock size={20} color={Colors.text} />
+              </View>
+              <View style={styles.activityContent}>
+                <Text style={styles.activityTitle}>
+                  {reservation.event?.title || 'Reserva'}
+                </Text>
+                <Text style={styles.activitySubtitle}>
+                  {reservation.user?.name || 'Invitado'} ·{' '}
+                  {formatReservationDate(reservation)}
+                </Text>
+              </View>
+              <View style={[styles.statusBadge, { borderColor: meta.color }]}>
+                <Text style={[styles.statusBadgeText, { color: meta.color }]}>
+                  {meta.label}
+                </Text>
+              </View>
             </View>
-            <View style={styles.activityContent}>
-              <Text style={styles.activityTitle}>{reservation.service}</Text>
-              <Text style={styles.activitySubtitle}>{reservation.client} • {reservation.date}</Text>
-            </View>
-            <View style={[styles.statusBadge, reservation.status === 'confirmed' ? styles.statusConfirmed : styles.statusPending]}>
-              <Text style={styles.statusBadgeText}>
-                {reservation.status === 'confirmed' ? 'Confirmado' : 'Pendiente'}
-              </Text>
-            </View>
+          );
+        })}
+        {providerReservations.length === 0 && (
+          <View style={styles.emptyEventsContainer}>
+            <Clock size={40} color={Colors.border} />
+            <Text style={styles.emptyEventsText}>
+              Todavía no recibiste reservas
+            </Text>
+            <Text style={styles.emptyEventsSubtext}>
+              Cuando alguien reserve uno de tus eventos, aparece acá.
+            </Text>
           </View>
-        ))}
+        )}
       </View>
     </View>
   );
@@ -177,17 +353,20 @@ export default function ServicesScreen() {
         </View>
 
         <Text style={styles.subsectionTitle}>Próximos Eventos</Text>
-        {upcomingReservations.length > 0 ? (
-          upcomingReservations.map(reservation => (
-            <View key={reservation.id} style={styles.eventCard}>
+        {upcomingEvents.length > 0 ? (
+          upcomingEvents.map((event) => (
+            <View key={event.id} style={styles.eventCard}>
               <View style={styles.eventTime}>
-                <Text style={styles.eventTimeText}>{reservation.date.split(',')[1]?.trim() || ''}</Text>
-                <Text style={styles.eventDateText}>{reservation.date.split(',')[0]}</Text>
+                <Text style={styles.eventTimeText}>{event.startTime}</Text>
+                <Text style={styles.eventDateText}>{event.date}</Text>
               </View>
               <View style={styles.eventContent}>
-                <Text style={styles.eventTitle}>{reservation.service}</Text>
-                <Text style={styles.eventClient}>{reservation.client}</Text>
-                <Text style={styles.eventPrice}>{formatPrice(reservation.price)}</Text>
+                <Text style={styles.eventTitle}>{event.title}</Text>
+                <Text style={styles.eventClient}>
+                  {event.currentParticipants}/
+                  {event.maxParticipants} inscritos
+                </Text>
+                <Text style={styles.eventPrice}>{formatPrice(event.price)}</Text>
               </View>
             </View>
           ))
@@ -207,66 +386,193 @@ export default function ServicesScreen() {
         <ChevronRight size={20} color={Colors.text} style={styles.rotatedIcon} />
         <Text style={styles.backButtonText}>Volver</Text>
       </TouchableOpacity>
-      
-      <Text style={styles.sectionTitle}>Administrar Reservas</Text>
-      
-      <View style={styles.reservationTabs}>
-        <TouchableOpacity style={[styles.reservationTab, styles.activeReservationTab]}>
-          <Text style={styles.activeReservationTabText}>Pendientes (2)</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.reservationTab}>
-          <Text style={styles.reservationTabText}>Confirmadas (5)</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.reservationTab}>
-          <Text style={styles.reservationTabText}>Completadas (18)</Text>
+
+      <View style={styles.reservationsHeader}>
+        <Text style={styles.sectionTitle}>Administrar Reservas</Text>
+        <TouchableOpacity
+          style={styles.refreshButton}
+          onPress={handleRefreshReservations}
+          disabled={refreshingReservations}
+          testID="refresh-reservations"
+        >
+          {refreshingReservations ? (
+            <ActivityIndicator size="small" color={Colors.text} />
+          ) : (
+            <RefreshCw size={18} color={Colors.text} />
+          )}
         </TouchableOpacity>
       </View>
 
-      {upcomingReservations.map(reservation => (
-        <View key={reservation.id} style={styles.reservationCard}>
-          <View style={styles.reservationHeader}>
-            <View>
-              <Text style={styles.reservationService}>{reservation.service}</Text>
-              <Text style={styles.reservationClient}>{reservation.client}</Text>
-            </View>
-            <Text style={styles.reservationPrice}>${reservation.price}</Text>
-          </View>
-          <View style={styles.reservationDetails}>
-            <View style={styles.reservationDate}>
-              <Clock size={16} color={Colors.textLight} />
-              <Text style={styles.reservationDateText}>{reservation.date}</Text>
-            </View>
-            <View style={[
-              styles.reservationStatus,
-              reservation.status === 'confirmed' ? styles.statusConfirmed : styles.statusPending
-            ]}>
-              <Text style={styles.reservationStatusText}>
-                {reservation.status === 'confirmed' ? 'Confirmada' : 'Pendiente'}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.reservationActions}>
-            {reservation.status === 'pending' && (
-              <>
-                <TouchableOpacity style={styles.acceptButton}>
-                  <CheckCircle size={16} color={Colors.white} />
-                  <Text style={styles.acceptButtonText}>Aceptar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.declineButton}>
-                  <AlertCircle size={16} color={Colors.danger} />
-                  <Text style={styles.declineButtonText}>Rechazar</Text>
-                </TouchableOpacity>
-              </>
-            )}
-            {reservation.status === 'confirmed' && (
-              <TouchableOpacity style={styles.messageButton}>
-                <MessageSquare size={16} color={Colors.text} />
-                <Text style={styles.messageButtonText}>Enviar Mensaje</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+      <View style={styles.reservationTabs}>
+        {([
+          ['pending', 'Pendientes', pendingReservations.length],
+          ['confirmed', 'Confirmadas', confirmedReservations.length],
+          ['closed', 'Cerradas', closedReservations.length],
+        ] as [ReservationTab, string, number][]).map(([key, label, count]) => (
+          <TouchableOpacity
+            key={key}
+            style={[
+              styles.reservationTab,
+              reservationTab === key && styles.activeReservationTab,
+            ]}
+            onPress={() => setReservationTab(key)}
+            testID={`reservation-tab-${key}`}
+          >
+            <Text
+              style={
+                reservationTab === key
+                  ? styles.activeReservationTabText
+                  : styles.reservationTabText
+              }
+            >
+              {label} ({count})
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {visibleReservations.length === 0 ? (
+        <View style={styles.emptyEventsContainer}>
+          <Clock size={48} color={Colors.border} />
+          <Text style={styles.emptyEventsText}>
+            {reservationTab === 'pending'
+              ? 'No tenés reservas pendientes'
+              : reservationTab === 'confirmed'
+                ? 'Todavía no hay reservas confirmadas'
+                : 'No hay reservas rechazadas ni canceladas'}
+          </Text>
+          <Text style={styles.emptyEventsSubtext}>
+            Las reservas que te hacen desde la app o desde la web aparecen acá.
+          </Text>
         </View>
-      ))}
+      ) : (
+        visibleReservations.map((reservation) => {
+          const meta = RESERVATION_STATUS_META[reservation.status] ?? {
+            label: reservation.status,
+            color: Colors.textLight,
+          };
+          const isBusy = busyReservationId === reservation.id;
+
+          return (
+            <View key={reservation.id} style={styles.reservationCard}>
+              <View style={styles.reservationHeader}>
+                <View style={styles.reservationHeaderText}>
+                  <Text style={styles.reservationService}>
+                    {reservation.event?.title || 'Reserva'}
+                  </Text>
+                  <Text style={styles.reservationClient}>
+                    {reservation.user?.name || 'Invitado'}
+                    {reservation.user?.email ? ` · ${reservation.user.email}` : ''}
+                  </Text>
+                </View>
+                <Text style={styles.reservationPrice}>
+                  {formatPrice(reservation.totalPrice)}
+                </Text>
+              </View>
+
+              <View style={styles.reservationDetails}>
+                <View style={styles.reservationDate}>
+                  <Clock size={16} color={Colors.textLight} />
+                  <Text style={styles.reservationDateText}>
+                    {formatReservationDate(reservation)}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.reservationStatus,
+                    { borderColor: meta.color },
+                  ]}
+                >
+                  <Text
+                    style={[styles.reservationStatusText, { color: meta.color }]}
+                  >
+                    {meta.label}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.reservationSpots}>
+                {reservation.numberOfSpots}{' '}
+                {reservation.numberOfSpots === 1 ? 'lugar' : 'lugares'}
+                {reservation.paymentStatus === 'paid'
+                  ? ' · pago confirmado'
+                  : reservation.paymentStatus === 'free'
+                    ? ' · evento gratuito'
+                    : ''}
+              </Text>
+
+              <View style={styles.reservationActions}>
+                {isBusy && (
+                  <ActivityIndicator
+                    size="small"
+                    color={Colors.text}
+                    style={styles.reservationSpinner}
+                  />
+                )}
+
+                {reservation.status === 'pending' && !isBusy && (
+                  <>
+                    <TouchableOpacity
+                      style={styles.acceptButton}
+                      onPress={() => handleApproveReservation(reservation.id)}
+                      testID={`approve-reservation-${reservation.id}`}
+                    >
+                      <CheckCircle size={16} color={Colors.white} />
+                      <Text style={styles.acceptButtonText}>Aprobar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.declineButton}
+                      onPress={() => handleRejectReservation(reservation.id)}
+                      testID={`reject-reservation-${reservation.id}`}
+                    >
+                      <AlertCircle size={16} color={Colors.danger} />
+                      <Text style={styles.declineButtonText}>Rechazar</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+
+                {reservation.status === 'approved' && !isBusy && (
+                  <>
+                    <TouchableOpacity
+                      style={styles.acceptButton}
+                      onPress={() => handleCheckoutReservation(reservation.id)}
+                      testID={`checkout-reservation-${reservation.id}`}
+                    >
+                      <CreditCard size={16} color={Colors.white} />
+                      <Text style={styles.acceptButtonText}>Cobrar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.messageButton}
+                      onPress={() => handleConfirmReservation(reservation.id)}
+                      testID={`confirm-reservation-${reservation.id}`}
+                    >
+                      <CheckCircle size={16} color={Colors.text} />
+                      <Text style={styles.messageButtonText}>Marcar pagada</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.declineButton}
+                      onPress={() => handleRejectReservation(reservation.id)}
+                    >
+                      <AlertCircle size={16} color={Colors.danger} />
+                      <Text style={styles.declineButtonText}>Rechazar</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+
+                {reservation.status === 'confirmed' && (
+                  <TouchableOpacity
+                    style={styles.messageButton}
+                    onPress={() => router.push('/(tabs)/messages')}
+                  >
+                    <MessageSquare size={16} color={Colors.text} />
+                    <Text style={styles.messageButtonText}>Enviar Mensaje</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          );
+        })
+      )}
     </View>
   );
 
@@ -1080,6 +1386,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 12,
+    gap: 12,
+  },
+  reservationHeaderText: {
+    flex: 1,
   },
   reservationService: {
     fontSize: 16,
@@ -1090,6 +1400,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.text,
     marginTop: 2,
+  },
+  reservationSpots: {
+    fontSize: 12,
+    color: Colors.textLight,
+    marginBottom: 12,
+  },
+  reservationSpinner: {
+    marginRight: 4,
+  },
+  reservationsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  refreshButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
   },
   reservationPrice: {
     fontSize: 18,

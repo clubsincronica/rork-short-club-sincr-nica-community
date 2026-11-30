@@ -8,6 +8,8 @@ import {
   TouchableOpacity,
   Alert,
   Dimensions,
+  Linking,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -45,7 +47,7 @@ const { width: screenWidth } = Dimensions.get('window');
 export default function EventDetailScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
-  const { events, createReservation, cancelReservation, reservations, isLoading: eventsLoading } = useCalendar();
+  const { events, createReservation, cancelReservation, checkoutReservation, reservations, isLoading: eventsLoading } = useCalendar();
   const { currentUser } = useUser();
 
   const [event, setEvent] = useState<any>(null);
@@ -54,7 +56,9 @@ export default function EventDetailScreen() {
   const [attendeeCount, setAttendeeCount] = useState(1);
   const [isRegistered, setIsRegistered] = useState(false);
   const [reservationId, setReservationId] = useState<string | null>(null);
+  const [reservationStatus, setReservationStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isPaying, setIsPaying] = useState(false);
 
   console.log('Event Detail: Received params:', params);
 
@@ -75,9 +79,11 @@ export default function EventDetailScreen() {
     if (existing) {
       setIsRegistered(true);
       setReservationId(String(existing.id));
+      setReservationStatus(existing.status);
     } else {
       setIsRegistered(false);
       setReservationId(null);
+      setReservationStatus(null);
     }
   }, [reservations, params.eventId]);
 
@@ -149,6 +155,34 @@ export default function EventDetailScreen() {
     }
   };
 
+  /**
+   * El pago de una reserva se formaliza con MercadoPago.
+   * Solo se puede pedir el link cuando la reserva ya fue aprobada.
+   */
+  const handlePayReservation = async () => {
+    if (!reservationId) return;
+    setIsPaying(true);
+    try {
+      const result: any = await checkoutReservation(reservationId);
+      const url = result?.init_point || result?.checkout_url;
+      if (!url) {
+        Alert.alert(
+          'Sin link de pago',
+          'No se pudo generar el link de MercadoPago. Intentá de nuevo en un momento.'
+        );
+        return;
+      }
+      await Linking.openURL(url);
+    } catch (error: any) {
+      Alert.alert(
+        'No se pudo iniciar el pago',
+        error?.message || 'Intentá de nuevo en un momento.'
+      );
+    } finally {
+      setIsPaying(false);
+    }
+  };
+
   const handleRSVP = async () => {
     if (!currentUser) {
       Alert.alert('Inicia sesión', 'Debes iniciar sesión para inscribirte a un evento.');
@@ -156,100 +190,88 @@ export default function EventDetailScreen() {
       return;
     }
 
+    // Ya hay una reserva: el botón depende del estado.
     if (isRegistered) {
-      Alert.alert(
-        'Cancelar Inscripción',
-        '¿Estás seguro de que quieres cancelar tu inscripción?',
-        [
-          { text: 'No', style: 'cancel' },
-          {
-            text: 'Sí, cancelar',
-            style: 'destructive',
-            onPress: async () => {
-              try {
-                if (reservationId) {
-                  await cancelReservation(reservationId);
-                }
-                setIsRegistered(false);
-                setReservationId(null);
-                Alert.alert('Cancelado', 'Tu inscripción ha sido cancelada.');
-              } catch (error: any) {
-                Alert.alert('Error', error?.message || 'No se pudo cancelar la inscripción.');
-              }
-            }
-          }
-        ]
-      );
-    } else {
-      const totalPrice = event.price * attendeeCount;
-
-      if (totalPrice === 0) {
-        // Free event
-        Alert.alert(
-          'Confirmar Inscripción',
-          `¿Inscribir ${attendeeCount} ${attendeeCount === 1 ? 'persona' : 'personas'} gratis?`,
-          [
-            { text: 'Cancelar', style: 'cancel' },
-            {
-              text: 'Inscribir',
-              onPress: async () => {
-                try {
-                  const reservation = await createReservation(event.id, attendeeCount, 'free');
-                  if (!reservation) {
-                    Alert.alert('Error', 'No se pudo crear la reserva. Inténtalo de nuevo.');
-                    return;
-                  }
-                  setIsRegistered(true);
-                  setReservationId(String(reservation.id));
-                  Alert.alert('¡Inscrito!', 'Te has inscrito exitosamente al evento.');
-                  router.push('/calendar');
-                } catch (error: any) {
-                  Alert.alert('Error', error?.message || 'No se pudo completar la inscripción.');
-                }
-              }
-            }
-          ]
-        );
-      } else {
-        // Paid event
-        Alert.alert(
-          'Confirmar Inscripción',
-          `¿Inscribir ${attendeeCount} ${attendeeCount === 1 ? 'persona' : 'personas'} por ${formatPrice(totalPrice)}?`,
-          [
-            { text: 'Cancelar', style: 'cancel' },
-            {
-              text: 'Continuar al Pago',
-              onPress: async () => {
-                try {
-                  const reservation = await createReservation(event.id, attendeeCount, 'pending');
-                  if (!reservation) {
-                    Alert.alert('Error', 'No se pudo crear la reserva. Inténtalo de nuevo.');
-                    return;
-                  }
-
-                  router.push({
-                    pathname: '/payment',
-                    params: {
-                      type: 'event',
-                      id: event.id,
-                      bookingId: reservation.id,
-                      title: event.title,
-                      price: event.price.toString(),
-                      attendeeCount: attendeeCount.toString(),
-                      providerId: params.providerId || event.organizer?.id || '',
-                      image: event.images?.[0] || ''
-                    }
-                  });
-                } catch (error) {
-                  console.error('Error creating pending reservation:', error);
-                  Alert.alert('Error', 'No se pudo iniciar el proceso de pago.');
-                }
-              }
-            }
-          ]
-        );
+      // Aprobada y esperando pago → el botón es "Completar pago".
+      if (reservationStatus === 'approved') {
+        await handlePayReservation();
+        return;
       }
+
+      const cancelTitle =
+        reservationStatus === 'pending'
+          ? 'Cancelar Solicitud'
+          : 'Cancelar Inscripción';
+      const cancelBody =
+        reservationStatus === 'pending'
+          ? 'Tu solicitud todavía está pendiente de aprobación. ¿Querés bajarte?'
+          : '¿Estás seguro de que querés cancelar tu inscripción?';
+
+      Alert.alert(cancelTitle, cancelBody, [
+        { text: 'No', style: 'cancel' },
+        {
+          text: 'Sí, cancelar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (reservationId) {
+                await cancelReservation(reservationId);
+              }
+              setIsRegistered(false);
+              setReservationId(null);
+              setReservationStatus(null);
+              Alert.alert('Cancelado', 'Tu inscripción ha sido cancelada.');
+            } catch (error: any) {
+              Alert.alert('Error', error?.message || 'No se pudo cancelar la inscripción.');
+            }
+          },
+        },
+      ]);
+      return;
     }
+
+    const totalPrice = event.price * attendeeCount;
+    const spotsLabel = `${attendeeCount} ${attendeeCount === 1 ? 'persona' : 'personas'}`;
+    const priceLabel =
+      totalPrice === 0
+        ? 'gratis'
+        : `por ${formatPrice(totalPrice)}`;
+
+    // Toda reserva nace pendiente: el organizador la aprueba y, si tiene
+    // costo, después se formaliza el pago con MercadoPago.
+    Alert.alert(
+      'Confirmar Inscripción',
+      `¿Inscribir ${spotsLabel} ${priceLabel}? Tu solicitud queda pendiente de aprobación del organizador.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Enviar solicitud',
+          onPress: async () => {
+            try {
+              const reservation = await createReservation(
+                event.id,
+                attendeeCount,
+                totalPrice === 0 ? 'free' : 'mercadopago'
+              );
+              if (!reservation) {
+                Alert.alert('Error', 'No se pudo crear la reserva. Inténtalo de nuevo.');
+                return;
+              }
+              setIsRegistered(true);
+              setReservationId(String(reservation.id));
+              setReservationStatus('pending');
+              Alert.alert(
+                'Solicitud enviada',
+                'El organizador tiene que aprobar tu reserva. Te avisamos por email cuando la confirme y te enviamos el link de pago.'
+              );
+              router.push('/calendar');
+            } catch (error: any) {
+              Alert.alert('Error', error?.message || 'No se pudo completar la inscripción.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleContactOrganizer = () => {
@@ -497,6 +519,43 @@ export default function EventDetailScreen() {
           </View>
         </View>
 
+        {/* Estado de la reserva del usuario */}
+        {isRegistered && reservationStatus && (
+          <View
+            style={[
+              styles.reservationBanner,
+              {
+                borderColor:
+                  reservationStatus === 'confirmed'
+                    ? Colors.success
+                    : reservationStatus === 'approved'
+                      ? Colors.accent
+                      : Colors.warning,
+              },
+            ]}
+            testID="reservation-status-banner"
+          >
+            <Text style={styles.reservationBannerTitle}>
+              {reservationStatus === 'confirmed'
+                ? 'Reserva confirmada'
+                : reservationStatus === 'approved'
+                  ? 'Reserva aprobada · falta el pago'
+                  : reservationStatus === 'rejected'
+                    ? 'Reserva rechazada'
+                    : 'Solicitud pendiente de aprobación'}
+            </Text>
+            <Text style={styles.reservationBannerBody}>
+              {reservationStatus === 'confirmed'
+                ? 'Tu lugar está reservado. Te enviamos los detalles por email.'
+                : reservationStatus === 'approved'
+                  ? 'Completá el pago con MercadoPago para confirmar tu lugar.'
+                  : reservationStatus === 'rejected'
+                    ? 'El organizador no pudo confirmar tu reserva.'
+                    : 'El organizador tiene que aprobar tu solicitud. Te avisamos por email.'}
+            </Text>
+          </View>
+        )}
+
         {/* Attendee Selector */}
         {!isRegistered && (
           <View style={styles.attendeeSelector}>
@@ -588,13 +647,27 @@ export default function EventDetailScreen() {
         <TouchableScale
           style={[
             styles.rsvpButton,
-            isRegistered && styles.cancelButton
+            isRegistered && reservationStatus !== 'approved' && styles.cancelButton,
+            reservationStatus === 'approved' && styles.payButton,
           ]}
           onPress={handleRSVP}
+          disabled={isPaying}
         >
-          <User size={20} color={Colors.white} />
+          {isPaying ? (
+            <ActivityIndicator size="small" color={Colors.white} />
+          ) : (
+            <User size={20} color={Colors.white} />
+          )}
           <Text style={styles.rsvpButtonText}>
-            {isRegistered ? 'Cancelar Inscripción' : 'Inscribirse'}
+            {isPaying
+              ? 'Abriendo MercadoPago...'
+              : reservationStatus === 'approved'
+                ? 'Completar pago'
+                : isRegistered
+                  ? reservationStatus === 'pending'
+                    ? 'Cancelar solicitud'
+                    : 'Cancelar Inscripción'
+                  : 'Inscribirse'}
           </Text>
         </TouchableScale>
       </View>
@@ -974,6 +1047,27 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     backgroundColor: Colors.error,
+  },
+  payButton: {
+    backgroundColor: Colors.accent,
+  },
+  reservationBanner: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 20,
+    backgroundColor: Colors.secondary,
+  },
+  reservationBannerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: 4,
+  },
+  reservationBannerBody: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    lineHeight: 20,
   },
   rsvpButtonText: {
     color: Colors.white,

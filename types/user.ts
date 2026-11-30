@@ -177,8 +177,34 @@ export interface Reservation {
   notes?: string;
 }
 
-export type ReservationStatus = 'pending' | 'confirmed' | 'cancelled' | 'waitlist';
-export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
+/**
+ * Estados de una reserva.
+ *
+ * Flujo: `pending` (esperando aprobacion del organizador) -> `approved`
+ * (aprobada, esperando el pago) -> `confirmed` (pagada, o gratis confirmada).
+ * `rejected` y `cancelled` son estados finales.
+ */
+export type ReservationStatus =
+  | 'pending'
+  | 'approved'
+  | 'confirmed'
+  | 'rejected'
+  | 'cancelled'
+  | 'waitlist';
+
+/**
+ * Estado del pago de la reserva.
+ * `paid` = cobrada por MercadoPago · `free` = evento sin costo.
+ */
+export type PaymentStatus =
+  | 'pending'
+  | 'paid'
+  | 'free'
+  | 'completed'
+  | 'failed'
+  | 'rejected'
+  | 'cancelled'
+  | 'refunded';
 
 export interface CartItem {
   eventId: string;

@@ -89,10 +89,56 @@ function mapReservation(row: any, events: CalendarEvent[], currentUser: User | n
   };
 }
 
+/**
+ * Normaliza una fila de `/api/reservations/provider/:userId`.
+ *
+ * A diferencia de `mapReservation`, acá la reserva es de un *invitado*: el
+ * `user` mapeado es el cliente que reservó, no el organizador.
+ */
+export function mapProviderReservation(
+  row: any,
+  events: CalendarEvent[]
+): Reservation {
+  const eventId = String(row?.event_id ?? row?.eventId ?? '');
+  const event =
+    events.find((item) => item.id === eventId) ??
+    mapApiEvent({
+      id: eventId,
+      providerId: row?.provider_id,
+      provider_name: row?.provider_name,
+      title: row?.event_title ?? 'Evento',
+      price: row?.total_price,
+      date: row?.event_date,
+      startTime: row?.event_start_time,
+      location: row?.event_location,
+    });
+
+  return {
+    id: String(row?.id ?? ''),
+    eventId,
+    event,
+    userId: String(row?.user_id ?? ''),
+    user: normalizeUser({
+      id: row?.user_id,
+      name: row?.user_name,
+      email: row?.user_email,
+    }),
+    status: (row?.status ?? 'pending') as ReservationStatus,
+    numberOfSpots: Number(row?.number_of_spots ?? 1),
+    totalPrice: Number(row?.total_price ?? 0),
+    paymentStatus: (row?.payment_status ?? 'pending') as PaymentStatus,
+    paymentMethod: row?.payment_method ?? undefined,
+    createdAt: row?.created_at ?? new Date().toISOString(),
+    notes: row?.notes ?? undefined,
+  };
+}
+
 export const [CalendarProvider, useCalendar] = createContextHook(() => {
   const { currentUser } = useUser();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [reservationRows, setReservationRows] = useState<any[]>([]);
+  const [providerReservationRows, setProviderReservationRows] = useState<any[]>([]);
+  const [providerReservationSummary, setProviderReservationSummary] = useState<Record<string, number>>({});
   const [cart, setCart] = useState<CartItem[]>([]);
   const [settings, setSettings] = useState<UserCalendarSettings>(DEFAULT_SETTINGS);
   const [isLoading, setIsLoading] = useState(true);
@@ -120,6 +166,25 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
     const list = Array.isArray(rows) ? rows : [];
     setReservationRows(list);
     return list;
+  }, [currentUser?.id]);
+
+  // ── Reservas recibidas como organizador (requieren JWT) ─────────────────
+  const fetchProviderReservations = useCallback(async (): Promise<any[]> => {
+    if (!currentUser?.id) {
+      setProviderReservationRows([]);
+      setProviderReservationSummary({});
+      return [];
+    }
+    const data = await apiRequest<any>(
+      `/api/reservations/provider/${currentUser.id}`,
+      { auth: true }
+    );
+    // El backend responde { reservations, summary }.
+    const list = Array.isArray(data) ? data : data?.reservations ?? [];
+    const summary = Array.isArray(data) ? {} : data?.summary ?? {};
+    setProviderReservationRows(Array.isArray(list) ? list : []);
+    setProviderReservationSummary(summary ?? {});
+    return Array.isArray(list) ? list : [];
   }, [currentUser?.id]);
 
   // Carga inicial: eventos + carrito + settings.
@@ -170,6 +235,18 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
       if (__DEV__) console.error('No se pudieron cargar las reservas:', err);
     });
   }, [currentUser?.id, fetchReservations]);
+
+  // Las reservas donde el usuario es el organizador (panel "Administrar Reservas").
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setProviderReservationRows([]);
+      setProviderReservationSummary({});
+      return;
+    }
+    fetchProviderReservations().catch((err) => {
+      if (__DEV__) console.error('No se pudieron cargar las reservas recibidas:', err);
+    });
+  }, [currentUser?.id, fetchProviderReservations]);
 
   // ── CRUD de eventos ───────────────────────────────────────────────────────
   const addEvent = useCallback(
@@ -333,6 +410,77 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
     [fetchEvents, fetchReservations]
   );
 
+  // ── Gestión de reservas como organizador ─────────────────────────────────
+  /**
+   * Cambia el estado de una reserva (aprobar / rechazar / cancelar).
+   * El backend valida la transición y que seas el dueño del evento.
+   */
+  const setReservationStatus = useCallback(
+    async (reservationId: string, status: string) => {
+      const result = await apiRequest<any>(`/api/reservations/${reservationId}/status`, {
+        method: 'PUT',
+        auth: true,
+        body: { status },
+      });
+      await Promise.all([
+        fetchProviderReservations().catch(() => undefined),
+        fetchReservations().catch(() => undefined),
+        fetchEvents().catch(() => undefined),
+      ]);
+      return result;
+    },
+    [fetchEvents, fetchProviderReservations, fetchReservations]
+  );
+
+  /** Aprueba una reserva. Si el evento tiene precio, se genera el checkout. */
+  const approveReservation = useCallback(
+    async (reservationId: string) => setReservationStatus(reservationId, 'approved'),
+    [setReservationStatus]
+  );
+
+  /** Rechaza una reserva: se le avisa al cliente por email. */
+  const rejectReservation = useCallback(
+    async (reservationId: string) => setReservationStatus(reservationId, 'rejected'),
+    [setReservationStatus]
+  );
+
+  /** Confirma manualmente una reserva ya pagada (respaldo del webhook). */
+  const confirmReservation = useCallback(
+    async (reservationId: string) => {
+      const result = await apiRequest<any>(`/api/reservations/${reservationId}/confirm`, {
+        method: 'POST',
+        auth: true,
+        body: {},
+      });
+      await Promise.all([
+        fetchProviderReservations().catch(() => undefined),
+        fetchReservations().catch(() => undefined),
+        fetchEvents().catch(() => undefined),
+      ]);
+      return result;
+    },
+    [fetchEvents, fetchProviderReservations, fetchReservations]
+  );
+
+  /**
+   * Genera (o devuelve) el link de pago de MercadoPago de una reserva.
+   * Devuelve el `init_point` para abrir el checkout.
+   */
+  const checkoutReservation = useCallback(
+    async (reservationId: string) => {
+      const result = await apiRequest<any>(
+        `/api/reservations/${reservationId}/checkout/mercadopago`,
+        { method: 'POST', auth: true, body: {} }
+      );
+      await Promise.all([
+        fetchProviderReservations().catch(() => undefined),
+        fetchReservations().catch(() => undefined),
+      ]);
+      return result;
+    },
+    [fetchProviderReservations, fetchReservations]
+  );
+
   const updateSettings = useCallback(
     async (newSettings: Partial<UserCalendarSettings>) => {
       const updatedSettings = { ...settings, ...newSettings };
@@ -359,6 +507,12 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
   const reservations = useMemo(
     () => reservationRows.map((row) => mapReservation(row, events, currentUser)),
     [reservationRows, events, currentUser]
+  );
+
+  /** Reservas donde el usuario es el organizador. */
+  const providerReservations = useMemo(
+    () => providerReservationRows.map((row) => mapProviderReservation(row, events)),
+    [providerReservationRows, events]
   );
 
   const userEvents = useMemo(() => {
@@ -395,6 +549,8 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
     () => ({
       events,
       reservations,
+      providerReservations,
+      providerReservationSummary,
       cart,
       settings,
       isLoading,
@@ -411,14 +567,21 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
       clearCart,
       createReservation,
       cancelReservation,
+      approveReservation,
+      rejectReservation,
+      confirmReservation,
+      checkoutReservation,
       updateSettings,
       checkoutCart,
       refreshEvents: fetchEvents,
       refreshReservations: fetchReservations,
+      refreshProviderReservations: fetchProviderReservations,
     }),
     [
       events,
       reservations,
+      providerReservations,
+      providerReservationSummary,
       cart,
       settings,
       isLoading,
@@ -435,10 +598,15 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
       clearCart,
       createReservation,
       cancelReservation,
+      approveReservation,
+      rejectReservation,
+      confirmReservation,
+      checkoutReservation,
       updateSettings,
       checkoutCart,
       fetchEvents,
       fetchReservations,
+      fetchProviderReservations,
     ]
   );
 });
