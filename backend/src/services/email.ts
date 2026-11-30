@@ -49,6 +49,12 @@ function getTransporter(): Transporter | null {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
     },
+    // Timeouts cortos: si el SMTP del datacenter no responde (o el puerto
+    // está bloqueado por el hosting), el correo falla rápido y NO bloquea
+    // la respuesta de la API durante minutos.
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 20_000,
   });
 
   return transporter;
