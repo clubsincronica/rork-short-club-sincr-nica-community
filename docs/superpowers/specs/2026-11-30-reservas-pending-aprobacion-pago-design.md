@@ -194,6 +194,9 @@ EMAIL_FROM=Club Sincrónica <clubsincronica@gmail.com>
 | Envío por **Gmail API** (HTTPS) con SMTP de respaldo | `services/gmail-api.ts` | `57a2de0` |
 | Webhook MP: encuentra la reserva por `external_reference` | `routes/webhooks.ts` | `8f2194c` |
 | Firma malformada del webhook → 400 (no 500) | `routes/webhooks.ts` | `8f2194c` |
+| Circuit breaker del SMTP (10 min) | `services/email.ts` | `e5d8ef2` |
+| `/health` dice el transporte del correo | `server.ts` | `2805c6a` |
+| Reenvío del link de pago por email (sin crear otra preferencia) | `routes/reservations.ts` | `3d2597c` |
 
 ### Frontend (`add/react-18`, deploy en EAS)
 
@@ -271,20 +274,67 @@ Por eso el plan de envío es **Gmail API** (sólo HTTPS, mismo remitente
 un plan pago. La app usa la API cuando hay `GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET` y `GOOGLE_REFRESH_TOKEN`; si no están, cae al SMTP.
 
+### Correo resuelto: la Gmail API ya está habilitada y los correos salen
+
+Mati autorizó el scope `gmail.send` de `clubsincronica@gmail.com` y habilitó
+la *Gmail API* en el proyecto de Google Cloud `1053994158901`. El
+`refresh_token` quedó cargado en Render (`GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) y el servicio reporta:
+
+```
+GET /health → {"status":"ok","email":{"configured":true,"transport":"gmail-api"}}
+```
+
+Verificado en producción (logs de Render + E2E real):
+
+```
+[gmail] enviado a matias.cazeaux@gmail.com: "Nueva reserva para aprobar · …"
+[gmail] enviado a matias.cazeaux@gmail.com: "Reserva confirmada · …"
+[gmail] enviado a matias.cazeaux@gmail.com: "Reserva aprobada · …"
+```
+
+Cuerpo real del correo (verificado interceptando el `raw` que se manda a la
+API), con la firma pedida:
+
+```
+Hola,
+
+Este es un envío de prueba para verificar la firma.
+
+---
+Equipo de Club Sincrónica
+Ozzy
+```
+
+Además, el SMTP tiene un **circuit breaker**: si el puerto está bloqueado, la
+primera falla y las siguientes responden al instante (antes cada request
+esperaba el timeout).
+
 ### Pendiente (Mati)
 
-1. **Autorizar la Gmail API** (una vez): abrir el link de consentimiento de
-   Google con `clubsincronica@gmail.com` y pegar el `refresh_token` en Render
-   como `GOOGLE_REFRESH_TOKEN` (+ `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`).
-   Sin esto los correos siguen sin salir.
-   *Alternativa*: pagar el plan **Starter** de Render, que destraba el SMTP
-   (el código ya tiene el SMTP como respaldo, no hay que tocar nada).
-2. **Callback de MercadoPago**: en el panel de MP (App ID `6012549352137566`)
+1. **Callback de MercadoPago**: en el panel de MP (App ID `6012549352137566`)
    la *Redirect URL* tiene que coincidir **exactamente** con
-   `https://clubsincronica-backend.onrender.com/api/oauth/mp/callback`.
-3. **Webhook secret**: el secret que muestra el panel de MP tiene que coincidir
-   con `MERCADOPAGO_WEBHOOK_SECRET` de Render (no se puede leer desde la API;
-   hay que copiarlo del panel).
-4. **Probar el webhook real**: pagar una preferencia de prueba y ver la reserva
-   en `confirmed`/`paid` sin confirmar a mano.
+   `https://clubsincronica-backend.onrender.com/api/oauth/mp/callback`
+   (ya está seteada en Render como `MERCADOPAGO_REDIRECT_URI`).
+2. **Webhook secret**: el secret que muestra el panel de MP (empieza con
+   `7703444…`, completo sólo en el panel) tiene que coincidir con
+   `MERCADOPAGO_WEBHOOK_SECRET` de Render. Render no devuelve el valor de una
+   env var por API, así que hay que copiarlo del panel. El helper
+   `set-webhook-secret.js` (en el directorio de trabajo) lo carga y dispara el
+   deploy sin mostrar el valor.
+3. **Probar el webhook real**: pagar una preferencia de prueba y ver la reserva
+   en `confirmed`/`paid` sin confirmar a mano. Ya hay una preparada
+   (`reserva #26`, evento `#32`, $1.500) con su link de MP.
+
+### Bugs que salió el webhook (corregidos en `8f2194c`)
+
+- La transacción guardaba el id de la **preferencia**, pero el webhook buscaba
+  la reserva por el id del **pago**: nunca encontraba nada y ningún pago
+  confirmaba una reserva. Ahora se resuelve por `external_reference`
+  (`reservation:<id>`) y, como plan B, por la transacción usando ambos ids.
+- El pago se leía con el token de la app, pero la preferencia se crea con el
+  token del **proveedor** (marketplace): ahora se prueba el de la app y luego
+  los de los proveedores conectados.
+- Una firma manipulada tumbaba el endpoint con 500 (`timingSafeEqual` con
+  buffers de distinta longitud): ahora responde 400.
 
