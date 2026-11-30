@@ -43,6 +43,28 @@ export class CheckoutError extends Error {
 }
 
 /**
+ * URL donde MercadoPago manda las notificaciones de pago.
+ *
+ * Se puede fijar con `MERCADOPAGO_WEBHOOK_URL`; si no está, se deriva de
+ * `API_BASE_URL` (el backend en Render) para no depender de la config de la
+ * app de MercadoPago, que puede apuntar a un dominio viejo.
+ */
+export function resolveWebhookUrl(): string | undefined {
+  const explicit = process.env.MERCADOPAGO_WEBHOOK_URL;
+  if (explicit) return explicit;
+
+  const base = (
+    process.env.API_BASE_URL ||
+    process.env.BACKEND_URL ||
+    process.env.APP_API_URL ||
+    ''
+  ).replace(/\/+$/, '');
+  if (!base) return undefined;
+
+  return `${base}/api/webhooks/mercadopago`;
+}
+
+/**
  * Crea la preferencia de MercadoPago para pagar una reserva.
  *
  * Falla con 402 si el proveedor todavía no vinculó su cuenta de MercadoPago,
@@ -112,6 +134,11 @@ export async function createReservationCheckout(
   const vendorMpClient = new MercadoPagoConfig({ accessToken: vendor.mp_access_token });
   const vendorMpPreference = new Preference(vendorMpClient);
 
+  // MercadoPago manda la notificación del pago a este `notification_url`.
+  // Lo ponemos en CADA preferencia (y no sólo en la config de la app) para
+  // no depender de que esa config apunte a nuestro dominio.
+  const notificationUrl = resolveWebhookUrl();
+
   const result = await vendorMpPreference.create({
     body: {
       items,
@@ -121,6 +148,7 @@ export async function createReservationCheckout(
       auto_return: 'approved' as const,
       // Referencia externa = id de la reserva. El webhook la usa para confirmar.
       external_reference: `reservation:${reservationId}`,
+      ...(notificationUrl ? { notification_url: notificationUrl } : {}),
     },
   });
 
