@@ -197,6 +197,8 @@ EMAIL_FROM=Club Sincrónica <clubsincronica@gmail.com>
 | Circuit breaker del SMTP (10 min) | `services/email.ts` | `e5d8ef2` |
 | `/health` dice el transporte del correo | `server.ts` | `2805c6a` |
 | Reenvío del link de pago por email (sin crear otra preferencia) | `routes/reservations.ts` | `3d2597c` |
+| Confirmar con los datos del aviso si la API de MP no responde | `routes/webhooks.ts` | `5a78963` |
+| Cada preferencia lleva `notification_url` de nuestro webhook | `services/mercadopago.ts` | `2a6d91e` |
 
 ### Frontend (`add/react-18`, deploy en EAS)
 
@@ -337,4 +339,28 @@ esperaba el timeout).
   los de los proveedores conectados.
 - Una firma manipulada tumbaba el endpoint con 500 (`timingSafeEqual` con
   buffers de distinta longitud): ahora responde 400.
+
+### El webhook de la app de MP apuntaba a Railway (muerto)
+
+El historial de notificaciones de MP showed **1 notificación con 404**:
+MercadoPago entregó el aviso del pago a
+`https://rork-short-club-sincr-nica-community-production.up.railway.app/api/webhooks/mercadopago`,
+que responde `{"status":"error","code":404,"message":"Application not found"}`.
+O sea: la app de MP (`6012549352137566`) tiene el webhook apuntando al
+dominio viejo, así que **nunca llegaba a Render** (los logs de Render no
+tenían ni una notificación).
+
+Dos arreglos:
+
+1. **En el código** (`2a6d91e`): cada preferencia se crea con
+   `notification_url` = nuestro webhook (`MERCADOPAGO_WEBHOOK_URL`, o
+   derivado de `API_BASE_URL`). Con eso el aviso del pago llega siempre a
+   `/api/webhooks/mercadopago`, aunque la config de la app apunte a otro lado.
+   También se parchearon las preferencias ya creadas (#9 y #26).
+2. **En el panel de MP** (pendiente, no lo expone la API): corregir la URL de
+   la app en *Notificaciones → Webhooks*.
+
+Además, el webhook ahora confirma con los datos del propio aviso si la API de
+MP no responde (`5a78963`): el aviso viene firmado, así que `status` y
+`external_reference` del cuerpo son igual de confiables.
 
