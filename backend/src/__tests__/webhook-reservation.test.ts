@@ -53,14 +53,18 @@ function makeRes() {
   return res;
 }
 
-async function callWebhook(body: any, headers: Record<string, string> = {}) {
+async function callWebhook(
+  body: any,
+  headers: Record<string, string> = {},
+  query: Record<string, any> = {}
+) {
   const mod = require('../routes/webhooks');
   const router = mod.default || mod.router;
   const routeLayer = router.stack.find((l: any) => l.route?.path === '/mercadopago');
   const layers = routeLayer.route.stack;
   const handler = layers[layers.length - 1].handle;
 
-  const req: any = { body, headers, get: () => undefined };
+  const req: any = { body, headers, query, get: () => undefined };
   const res = makeRes();
   await handler(req, res, jest.fn());
   return res;
@@ -218,5 +222,39 @@ describe('webhook de MercadoPago', () => {
 
     expect(mockUpdateReservationStatus).not.toHaveBeenCalled();
     expect(mockSendReservationEmail).not.toHaveBeenCalled();
+  });
+
+  it('lee el id y el tipo del query string (así manda MercadoPago)', async () => {
+    // MP notifica en /api/webhooks/mercadopago?data_id=9001&type=payment
+    // y la firma se calcula sobre el data_id del query.
+    mockPaymentGet.mockResolvedValue({
+      id: '9001',
+      status: 'approved',
+      preference_id: 'pref-1',
+      external_reference: 'reservation:77',
+    });
+
+    const res = await callWebhook(
+      { id: 12345, live_mode: true, type: 'payment', action: 'payment.updated', data: { id: '9001' } },
+      firma('9001'),
+      { data_id: '9001', type: 'payment' }
+    );
+
+    expect(res.sendStatus).toHaveBeenCalledWith(200);
+    expect(mockGetReservationById).toHaveBeenCalledWith(77);
+    expect(mockUpdateReservationStatus).toHaveBeenCalledWith(77, 'confirmed', 'paid');
+  });
+
+  it('funciona aunque el body venga vacío y sólo haya query', async () => {
+    mockPaymentGet.mockResolvedValue({
+      id: '9001',
+      status: 'approved',
+      external_reference: 'reservation:77',
+    });
+
+    await callWebhook({}, firma('9001'), { data_id: '9001', type: 'payment' });
+
+    expect(mockGetReservationById).toHaveBeenCalledWith(77);
+    expect(mockUpdateReservationStatus).toHaveBeenCalledWith(77, 'confirmed', 'paid');
   });
 });

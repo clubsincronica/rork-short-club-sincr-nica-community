@@ -76,7 +76,10 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
   } else {
     const xSignature = req.headers['x-signature'] as string | undefined;
     const xRequestId = req.headers['x-request-id'] as string | undefined;
-    const dataId = req.body?.data?.id?.toString() ?? '';
+    // MercadoPago manda el id del recurso en el QUERY (`?data_id=123&type=payment`)
+    // y la firma se calcula sobre ese valor. El body a veces lo repite en
+    // `data.id`, así que se acepta cualquiera de los dos, priorizando el query.
+    const dataId = resolveEventId(req);
 
     if (!xSignature || !xRequestId) {
       console.warn('MercadoPago webhook: missing signature headers');
@@ -112,11 +115,18 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
   }
 
   // MercadoPago sends payment notifications here
-  console.log('MercadoPago webhook received:', req.body);
+  console.log('MercadoPago webhook received:', {
+    query: req.query,
+    body: req.body,
+  });
   try {
-    const { data, type } = req.body;
-    if ((type === 'payment' || type === 'order') && data && data.id) {
-      const paymentId = data.id.toString();
+    // El tipo y el id pueden venir en el query o en el body.
+    const type = (req.query?.type as string) || req.body?.type;
+    const data = req.body?.data || {};
+    const eventId = resolveEventId(req);
+
+    if ((type === 'payment' || type === 'order') && eventId) {
+      const paymentId = eventId;
 
       // El pago se creó con el token del PROVIDER (marketplace), así que el
       // token de la app puede no servir: probamos los tokens conectados.
@@ -229,6 +239,30 @@ async function resolveReservationId(
     console.error('[webhook] no se pudo resolver la reserva del pago:', err?.message);
     return null;
   }
+}
+
+/**
+ * Saca el id del recurso notificado.
+ *
+ * MercadoPago lo manda en el query string (`?data_id=123&type=payment`) y es
+ * ese valor el que se usa para validar la firma. El body lo repite en
+ * `data.id`, así que se acepta cualquiera de los dos (priorizando el query,
+ * que es el que firma MP).
+ */
+function resolveEventId(req: any): string {
+  const q = req.query || {};
+  const candidatos = [
+    q.data_id,
+    q['data.id'],
+    q.dataId,
+    req.body?.data?.id,
+  ];
+  for (const c of candidatos) {
+    if (c !== undefined && c !== null && String(c).trim() !== '') {
+      return String(c).trim();
+    }
+  }
+  return '';
 }
 
 /**
