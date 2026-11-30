@@ -87,4 +87,34 @@ describe('firma de los correos', () => {
 
     gmail.isGmailApiConfigured.mockReturnValue(false);
   });
+
+  it('pausa el SMTP cuando el servidor no responde (no espera en cada request)', async () => {
+    // Módulo limpio: el transporter se cachea a nivel de módulo.
+    jest.resetModules();
+
+    const gmail = require('../services/gmail-api');
+    gmail.isGmailApiConfigured.mockReturnValue(false);
+
+    const transporter = {
+      sendMail: jest
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('Connection timeout'), { code: 'ETIMEDOUT' })),
+      verify: jest.fn(),
+    };
+    const nodemailer = require('nodemailer');
+    nodemailer.default.createTransport.mockReturnValue(transporter);
+
+    const { sendMail } = require('../services/email');
+
+    const first = await sendMail({ to: 'a@example.com', subject: '1', text: 'x' });
+    expect(first).toBe(false);
+    expect(transporter.sendMail).toHaveBeenCalledTimes(1);
+
+    // Segundo envío: ya está en pausa, no vuelve a intentar (no cuelga).
+    const second = await sendMail({ to: 'b@example.com', subject: '2', text: 'y' });
+    expect(second).toBe(false);
+    expect(transporter.sendMail).toHaveBeenCalledTimes(1);
+
+    gmail.isGmailApiConfigured.mockReturnValue(false);
+  });
 });

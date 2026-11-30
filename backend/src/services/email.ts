@@ -24,6 +24,13 @@ let transporter: Transporter | null = null;
 let transporterChecked = false;
 
 /**
+ * Si el SMTP no responde (típico: el hosting bloquea los puertos 25/465/587),
+ * se pausa un rato para no hacer esperar a cada request el timeout.
+ */
+const SMTP_COOLDOWN_MS = 10 * 60 * 1000;
+let smtpPausedUntil = 0;
+
+/**
  * Devuelve `true` si hay alguna forma de enviar correo configurada:
  * la Gmail API (HTTPS, funciona en el hosting) o el SMTP de Gmail.
  */
@@ -35,6 +42,7 @@ export function isEmailConfigured(): boolean {
 }
 
 function getTransporter(): Transporter | null {
+  if (Date.now() < smtpPausedUntil) return null;
   if (transporterChecked) return transporter;
   transporterChecked = true;
 
@@ -110,9 +118,15 @@ export async function sendMail(options: SendMailOptions): Promise<boolean> {
 
   const client = getTransporter();
   if (!client) {
-    console.warn(
-      `[email] (sin SMTP) To=${options.to} Subject="${options.subject}"\n${options.text}`
-    );
+    if (Date.now() < smtpPausedUntil) {
+      console.warn(
+        `[email] SMTP en pausa (no responde): To=${options.to} Subject="${options.subject}"`
+      );
+    } else {
+      console.warn(
+        `[email] (sin SMTP) To=${options.to} Subject="${options.subject}"\n${options.text}`
+      );
+    }
     return false;
   }
 
@@ -127,7 +141,21 @@ export async function sendMail(options: SendMailOptions): Promise<boolean> {
     console.log(`[email] enviado a ${options.to}: "${options.subject}"`);
     return true;
   } catch (error: any) {
-    console.error('[email] error al enviar:', error?.message || error);
+    const code = String(error?.code || '');
+    const message = String(error?.message || '');
+    if (
+      code === 'ETIMEDOUT' ||
+      code === 'ECONNECTION' ||
+      code === 'ESOCKET' ||
+      code === 'ECONNREFUSED' ||
+      /timeout|ECONNREFUSED|Connection timeout/i.test(message)
+    ) {
+      smtpPausedUntil = Date.now() + SMTP_COOLDOWN_MS;
+      console.error(
+        '[email] el SMTP no responde: se pausa 10 minutos (el hosting puede estar bloqueando el puerto)'
+      );
+    }
+    console.error('[email] error al enviar:', message || error);
     return false;
   }
 }
