@@ -108,7 +108,14 @@ app.use('/api/admin', require('./routes/admin').default);
 
 // Health check
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  // `email.configured` solo dice si hay credenciales SMTP cargadas:
+  // sirve para diagnosticar sin exponer ningún secreto.
+  const { isEmailConfigured } = require('./services/email');
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    email: { configured: isEmailConfigured() },
+  });
 });
 
 // Emergency fix endpoint - delete corrupted conversations (DEVELOPMENT ONLY)
