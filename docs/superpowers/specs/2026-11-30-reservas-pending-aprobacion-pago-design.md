@@ -199,6 +199,8 @@ EMAIL_FROM=Club Sincrónica <clubsincronica@gmail.com>
 | Reenvío del link de pago por email (sin crear otra preferencia) | `routes/reservations.ts` | `3d2597c` |
 | Confirmar con los datos del aviso si la API de MP no responde | `routes/webhooks.ts` | `5a78963` |
 | Cada preferencia lleva `notification_url` de nuestro webhook | `services/mercadopago.ts` | `2a6d91e` |
+| Leer `data_id`/`type` del query (formato real de MP) | `routes/webhooks.ts` | `4cd5d42` |
+| Aceptar el aviso legacy IPN sin reintentos de MP | `routes/webhooks.ts` | `667e806` |
 
 ### Frontend (`add/react-18`, deploy en EAS)
 
@@ -340,27 +342,67 @@ esperaba el timeout).
 - Una firma manipulada tumbaba el endpoint con 500 (`timingSafeEqual` con
   buffers de distinta longitud): ahora responde 400.
 
-### El webhook de la app de MP apuntaba a Railway (muerto)
+### El webhook de la app de MP apuntaba a Railway (muerto) — RESUELTO
 
-El historial de notificaciones de MP showed **1 notificación con 404**:
-MercadoPago entregó el aviso del pago a
+El historial de notificaciones de MP mostró **1 notificación con 404**:
+MercadoPago entregaba el aviso del pago a
 `https://rork-short-club-sincr-nica-community-production.up.railway.app/api/webhooks/mercadopago`,
 que responde `{"status":"error","code":404,"message":"Application not found"}`.
-O sea: la app de MP (`6012549352137566`) tiene el webhook apuntando al
+O sea: la app de MP (`6012549352137566`) tenía el webhook apuntando al
 dominio viejo, así que **nunca llegaba a Render** (los logs de Render no
 tenían ni una notificación).
 
 Dos arreglos:
 
-1. **En el código** (`2a6d91e`): cada preferencia se crea con
+1. **En el panel de MP** (Mati): *Webhooks → Configurar notificaciones*, con
+   la URL de producción y la de test apuntando a
+   `https://clubsincronica-backend.onrender.com/api/webhooks/mercadopago` y los
+   topics `payment` / `order`.
+2. **En el código** (`2a6d91e`): cada preferencia se crea con
    `notification_url` = nuestro webhook (`MERCADOPAGO_WEBHOOK_URL`, o
-   derivado de `API_BASE_URL`). Con eso el aviso del pago llega siempre a
-   `/api/webhooks/mercadopago`, aunque la config de la app apunte a otro lado.
-   También se parchearon las preferencias ya creadas (#9 y #26).
-2. **En el panel de MP** (pendiente, no lo expone la API): corregir la URL de
-   la app en *Notificaciones → Webhooks*.
+   derivado de `API_BASE_URL`). La doc oficial dice que la URL de la
+   preferencia tiene **precedencia** sobre la de la app, así que el aviso
+   llega siempre a `/api/webhooks/mercadopago`.
 
-Además, el webhook ahora confirma con los datos del propio aviso si la API de
-MP no responde (`5a78963`): el aviso viene firmado, así que `status` y
-`external_reference` del cuerpo son igual de confiables.
+### El formato real de las notificaciones (dos flavors)
+
+MP manda **el mismo evento dos veces**:
+
+| Formato | Query | Firma |
+|---|---|---|
+| Webhooks | `?data.id=<id>&type=<topic>` | sí (HMAC con `x-signature` + `x-request-id`) |
+| IPN (legacy) | `?id=<id>&topic=<topic>` | no se puede validar con el secret de webhooks |
+
+- El `data.id` del **query** es el valor con el que MP calcula la firma
+  (`id:<data.id>;request-id:<x-request-id>;ts:<ts>;`). El body sólo trae
+  `data.id` y **nada de `status` ni `external_reference`**: eso hay que
+  leerlo de la API de MP.
+- El código ahora lee el id del query primero (`4cd5d42`) y acepta el aviso
+  IPN sin firma, pero **sin confiar en su contenido**: el pago se lee de la
+  API y sólo se confirma si el pago está en nuestra tabla `transactions`
+  (`667e806`). Antes el IPN devolvía 400 y MP reintentaba cada 15 minutos.
+
+### E2E real en producción (2026-11-30 23:14 UTC)
+
+Marta pagó su reserva #9 ($200) y **todo el flujo funcionó solo**:
+
+```
+POST /api/webhooks/mercadopago?data.id=192582440388&type=payment   → firma OK
+[gmail] enviado a marta.delallosa@gmail.com: "Reserva confirmada · Evento"
+[webhook] reservation 9 confirmed via MercadoPago payment 192582440388
+[webhook] reservation 9 already confirmed        ← reenvío idempotente
+```
+
+El pago (`192582440388`): $200 ARS, `approved`/`accredited`,
+`external_reference: reservation:9`, payer `marta.delallosa@gmail.com`.
+La reserva quedó `confirmed`/`paid` sin que nadie la confirmara a mano.
+
+### Pendiente (Mati)
+
+1. ~~Callback de MercadoPago~~ → ya está seteado en Render
+   (`MERCADOPAGO_REDIRECT_URI`); falta que en el panel de MP la *Redirect URL*
+   de la app sea exactamente
+   `https://clubsincronica-backend.onrender.com/api/oauth/mp/callback`.
+2. ~~Webhook secret~~ → cargado y **verificado** (la firma de MP validó).
+3. ~~Probar el webhook real~~ → **hecho** (ver arriba).
 
