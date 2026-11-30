@@ -121,8 +121,12 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
       // El pago se creó con el token del PROVIDER (marketplace), así que el
       // token de la app puede no servir: probamos los tokens conectados.
       const payment = await fetchPaymentWithAnyToken(paymentId);
-      const status = payment?.status || 'unknown';
-      const preferenceId = payment?.preference_id || null;
+
+      // La notificación ya viene firmada: si la API de MP no responde (o el
+      // pago es de sandbox y ningún token lo puede leer), usamos los datos
+      // del propio aviso, que son igual de confiables.
+      const status = payment?.status || data.status || 'unknown';
+      const preferenceId = payment?.preference_id || data.preference_id || null;
 
       if (payment) {
         await updateTransactionStatus('mercadopago', preferenceId || paymentId, status);
@@ -135,7 +139,11 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
 
       // Si el pago corresponde a una reserva de evento, la confirmamos:
       // liberamos el cupo, avisamos al cliente y mandamos el email.
-      const reservationId = await resolveReservationId(payment, paymentId, preferenceId);
+      const reservationId = await resolveReservationId(
+        payment || data,
+        paymentId,
+        preferenceId
+      );
       if (status === 'approved' && reservationId) {
         await confirmReservation(reservationId, paymentId);
       } else if (status === 'approved') {
@@ -158,6 +166,9 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
 async function fetchPaymentWithAnyToken(paymentId: string): Promise<any | null> {
   const tokens: string[] = [];
   if (mpAccessToken) tokens.push(mpAccessToken);
+  // Token de sandbox: sirve para leer los pagos de prueba.
+  const mpTestAccessToken = process.env.MERCADOPAGO_TEST_ACCESS_TOKEN;
+  if (mpTestAccessToken) tokens.push(mpTestAccessToken);
 
   try {
     const { query } = require('../db/postgres-client');

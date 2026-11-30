@@ -181,4 +181,42 @@ describe('webhook de MercadoPago', () => {
     expect(res.status).toHaveBeenCalledWith(400);
     expect(mockUpdateReservationStatus).not.toHaveBeenCalled();
   });
+
+  it('usa los datos de la notificación si la API de MP no responde', async () => {
+    // Ningún token puede leer el pago (pago de sandbox, por ejemplo).
+    mockPaymentGet.mockRejectedValue(new Error('sin acceso'));
+
+    await callWebhook(
+      {
+        type: 'payment',
+        action: 'payment.updated',
+        data: {
+          id: '9001',
+          status: 'approved',
+          external_reference: 'reservation:77',
+        },
+      },
+      firma('9001')
+    );
+
+    expect(mockGetReservationById).toHaveBeenCalledWith(77);
+    expect(mockUpdateReservationStatus).toHaveBeenCalledWith(77, 'confirmed', 'paid');
+    expect(mockAdjustEventParticipants).toHaveBeenCalledWith(12, 1);
+    expect(mockSendReservationEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('no confirma nada si el pago no está aprobado', async () => {
+    mockPaymentGet.mockRejectedValue(new Error('sin acceso'));
+
+    await callWebhook(
+      {
+        type: 'payment',
+        data: { id: '9001', status: 'rejected', external_reference: 'reservation:77' },
+      },
+      firma('9001')
+    );
+
+    expect(mockUpdateReservationStatus).not.toHaveBeenCalled();
+    expect(mockSendReservationEmail).not.toHaveBeenCalled();
+  });
 });
