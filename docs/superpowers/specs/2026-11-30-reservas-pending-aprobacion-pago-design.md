@@ -189,6 +189,11 @@ EMAIL_FROM=Club Sincrónica <clubsincronica@gmail.com>
 | Aprobar genera el checkout y manda el email con el link | `routes/reservations.ts` | `e0b14f3` |
 | `DELETE /api/reservations/:id` (solicitudes no cobradas) | `routes/reservations.ts` | `c416e90` |
 | `/health` reporta si el SMTP está configurado | `server.ts` | `1133d7f` |
+| Firma "Equipo de Club Sincrónica" + Ozzy en todo correo saliente | `services/email.ts` | `380ba48` |
+| Timeouts cortos de SMTP (no bloquear la API 2 min) | `services/email.ts` | `3afc0f3` |
+| Envío por **Gmail API** (HTTPS) con SMTP de respaldo | `services/gmail-api.ts` | `57a2de0` |
+| Webhook MP: encuentra la reserva por `external_reference` | `routes/webhooks.ts` | `8f2194c` |
+| Firma malformada del webhook → 400 (no 500) | `routes/webhooks.ts` | `8f2194c` |
 
 ### Frontend (`add/react-18`, deploy en EAS)
 
@@ -222,35 +227,64 @@ EMAIL_FROM=Club Sincrónica <clubsincronica@gmail.com>
 - `e2e-guest-pago.js` → **10/10 verde** en la app: "Inscribirse" deja la
   reserva `pending`, el banner "Reserva aprobada · falta el pago" aparece
   y "Completar pago" abre el checkout de MercadoPago.
-- Backend: `npm test` → 13 suites / 169 tests; el único suite rojo es
+- Backend: `npm test` → 16 suites / 183 tests; el único suite rojo es
   `socket.test.ts`, **preexistente** (falla igual en `origin/master`).
 
-### Pendiente de configuración (Mati)
+### Configuración hecha por MCP (2026-11-30, segunda tanda)
 
-Render todavía **no tiene SMTP**: `GET /health` responde
-`{"email":{"configured":false}}`. Los correos no salen hasta que se carguen:
+**Render** (MCP oficial, vía API key `rnd_…`): service `srv-d5qf9ma4d50c738eclg0`
+(`clubsincronica-backend`), workspace `tea-d5qekhmr433s7381kldg`.
+
+| Env var | Valor | Estado |
+|---|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` | cargada |
+| `SMTP_PORT` | `465` | cargada (**pero el egress SMTP está bloqueado**, ver abajo) |
+| `SMTP_USER` | `clubsincronica@gmail.com` | cargada |
+| `SMTP_PASS` | *(contraseña de aplicación)* | cargada |
+| `EMAIL_FROM` | `Club Sincrónica <clubsincronica@gmail.com>` | cargada |
+| `APP_WEB_URL` | `https://clubsincronica-beta-testing.expo.app` | cargada |
+| `COMMISSION_RATE` | `0.03` | cargada |
+| `MERCADOPAGO_REDIRECT_URI` | `https://clubsincronica-backend.onrender.com/api/oauth/mp/callback` | cargada |
+| `MERCADOPAGO_SUCCESS_REDIRECT` | `https://clubsincronica-beta-testing.expo.app/mp-connected` | cargada |
+
+**MercadoPago** (MCP oficial, OAuth): app `6012549352137566` *Club Sincronica*
+(Checkout API / payments). Webhook registrado por MCP — **antes no había
+ninguno configurado**:
 
 ```
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=clubsincronica@gmail.com
-SMTP_PASS=<contraseña de aplicación de Google>
-EMAIL_FROM=Club Sincrónica <clubsincronica@gmail.com>
-APP_WEB_URL=https://clubsincronica-beta-testing.expo.app
+https://clubsincronica-backend.onrender.com/api/webhooks/mercadopago
+topics: payment, order
 ```
 
-> La contraseña de la cuenta (`pitusobebe`) **no sirve** para SMTP: Gmail exige
-> una *contraseña de aplicación* (Google Account → Seguridad → 2-Step
-> Verification → App passwords). Con 2FA activada, Google genera una clave
-> de 16 caracteres.
+### El problema real del correo: Render Free bloquea el egress SMTP
 
-Sigue pendiente también corregir en Render y en el panel de MercadoPago:
+Con las credenciales cargadas, `GET /health` pasó a
+`{"email":{"configured":true}}`, pero **los correos no salían**: los logs de
+Render mostraban `[email] error al enviar: Connection timeout` (2 minutos por
+intento). No era la contraseña ni el puerto:
 
-```
-MERCADOPAGO_REDIRECT_URI=https://clubsincronica-backend.onrender.com/api/oauth/mp/callback
-MERCADOPAGO_SUCCESS_REDIRECT=https://clubsincronica-beta-testing.expo.app/mp-connected
-```
+> **Render — plan Free:** "Free web services can't send outbound network
+> traffic on ports `25`, `465`, or `587`, commonly used for SMTP."
 
-(el callback tiene que coincidir **exactamente** con el registrado en la app
-de MercadoPago, App ID `6012549352137566`).
+Por eso el plan de envío es **Gmail API** (sólo HTTPS, mismo remitente
+`clubsincronica@gmail.com`), con el SMTP como plan B por si el servicio pasa a
+un plan pago. La app usa la API cuando hay `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET` y `GOOGLE_REFRESH_TOKEN`; si no están, cae al SMTP.
+
+### Pendiente (Mati)
+
+1. **Autorizar la Gmail API** (una vez): abrir el link de consentimiento de
+   Google con `clubsincronica@gmail.com` y pegar el `refresh_token` en Render
+   como `GOOGLE_REFRESH_TOKEN` (+ `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`).
+   Sin esto los correos siguen sin salir.
+   *Alternativa*: pagar el plan **Starter** de Render, que destraba el SMTP
+   (el código ya tiene el SMTP como respaldo, no hay que tocar nada).
+2. **Callback de MercadoPago**: en el panel de MP (App ID `6012549352137566`)
+   la *Redirect URL* tiene que coincidir **exactamente** con
+   `https://clubsincronica-backend.onrender.com/api/oauth/mp/callback`.
+3. **Webhook secret**: el secret que muestra el panel de MP tiene que coincidir
+   con `MERCADOPAGO_WEBHOOK_SECRET` de Render (no se puede leer desde la API;
+   hay que copiarlo del panel).
+4. **Probar el webhook real**: pagar una preferencia de prueba y ver la reserva
+   en `confirmed`/`paid` sin confirmar a mano.
 
