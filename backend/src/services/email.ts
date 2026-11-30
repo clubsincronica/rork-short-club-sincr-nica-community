@@ -54,6 +54,18 @@ function getTransporter(): Transporter | null {
   return transporter;
 }
 
+/**
+ * Firma al pie de TODOS los correos salientes.
+ *
+ * La firma visible es la del equipo del club y al pie queda la firma personal
+ * de Ozzy, que nunca puede faltar.
+ */
+const SIGNATURE_TEXT = '\n\n---\nEquipo de Club Sincrónica\nOzzy';
+
+const SIGNATURE_HTML =
+  '<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0" />' +
+  '<p style="color:#64748b;font-size:13px"><strong>Equipo de Club Sincrónica</strong><br/>Ozzy</p>';
+
 export interface SendMailOptions {
   to: string;
   subject: string;
@@ -79,8 +91,8 @@ export async function sendMail(options: SendMailOptions): Promise<boolean> {
       from: FROM,
       to: options.to,
       subject: options.subject,
-      text: options.text,
-      html: options.html,
+      text: `${options.text}${SIGNATURE_TEXT}`,
+      html: options.html ? `${options.html}${SIGNATURE_HTML}` : undefined,
     });
     console.log(`[email] enviado a ${options.to}: "${options.subject}"`);
     return true;
@@ -184,7 +196,7 @@ export async function sendReservationEmail(
         ? `\n\nPodés ver tus reservas en la app:\n${appUrl}`
         : '';
 
-  const text = `${copy.intro}\n\n${detail}${paymentBlock}\n\n${copy.outro}\n\nClub Sincrónica\nMar del Plata`;
+  const text = `${copy.intro}\n\n${detail}${paymentBlock}\n\n${copy.outro}`;
 
   const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.5;color:#1c2b39;max-width:520px">
@@ -213,8 +225,6 @@ export async function sendReservationEmail(
           : ''
       }
       <p>${copy.outro}</p>
-      <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0" />
-      <p style="color:#64748b;font-size:13px">Club Sincrónica · Mar del Plata</p>
     </div>
   `;
 

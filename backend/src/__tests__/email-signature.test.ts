@@ -1,0 +1,59 @@
+/**
+ * La firma de los correos salientes no es opcional:
+ * todos los correos llevan "Equipo de Club Sincrónica" y la firma "Ozzy".
+ */
+
+const mockSendMail = jest.fn().mockResolvedValue({ messageId: 'test' });
+
+jest.mock('nodemailer', () => ({
+  __esModule: true,
+  default: {
+    createTransport: jest.fn(() => ({
+      sendMail: mockSendMail,
+      verify: jest.fn().mockResolvedValue(true),
+    })),
+  },
+}));
+
+describe('firma de los correos', () => {
+  beforeEach(() => {
+    mockSendMail.mockClear();
+    process.env.SMTP_USER = 'clubsincronica@gmail.com';
+    process.env.SMTP_PASS = 'app-password-de-prueba';
+  });
+
+  it('firma el correo con el equipo del club y con Ozzy', async () => {
+    const { sendMail } = require('../services/email');
+
+    const ok = await sendMail({
+      to: 'invitado@example.com',
+      subject: 'Reserva confirmada',
+      text: 'Hola, tu reserva está confirmada.',
+      html: '<p>Hola, tu reserva está confirmada.</p>',
+    });
+
+    expect(ok).toBe(true);
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+
+    const sent = mockSendMail.mock.calls[0][0];
+    expect(sent.from).toContain('clubsincronica@gmail.com');
+    expect(sent.text).toContain('Equipo de Club Sincrónica');
+    expect(sent.text).toContain('Ozzy');
+    expect(sent.html).toContain('Equipo de Club Sincrónica');
+    expect(sent.html).toContain('Ozzy');
+  });
+
+  it('firma también los correos que no traen html', async () => {
+    const { sendMail } = require('../services/email');
+
+    await sendMail({
+      to: 'invitado@example.com',
+      subject: 'Aviso',
+      text: 'Hola',
+    });
+
+    const sent = mockSendMail.mock.calls[0][0];
+    expect(sent.text).toContain('Equipo de Club Sincrónica');
+    expect(sent.text).toContain('Ozzy');
+  });
+});
