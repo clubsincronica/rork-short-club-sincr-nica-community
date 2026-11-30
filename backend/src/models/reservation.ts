@@ -18,6 +18,46 @@ export interface Reservation {
     updated_at?: string;
 }
 
+/**
+ * Estados posibles de una reserva.
+ *
+ * El flujo (ver docs/superpowers/specs/2026-11-30-reservas-pending-aprobacion-pago-design.md):
+ *
+ *   pending  → approved  → confirmed      (pagada, o gratis aprobada)
+ *   pending  → rejected                    (el proveedor la rechaza)
+ *   pending  → cancelled                   (el cliente se baja)
+ *   approved → cancelled                   (el cliente se baja antes de pagar)
+ *   confirmed→ cancelled                   (se libera el cupo)
+ */
+export const RESERVATION_STATUSES = [
+    'pending',
+    'approved',
+    'confirmed',
+    'rejected',
+    'cancelled',
+] as const;
+
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+
+/**
+ * Transiciones permitidas. Cualquier otra se rechaza.
+ * Evita que un endpoint genérico deje reservas en estados incoherentes.
+ */
+export const RESERVATION_TRANSITIONS: Record<string, string[]> = {
+    pending: ['approved', 'rejected', 'cancelled'],
+    approved: ['confirmed', 'cancelled', 'rejected'],
+    confirmed: ['cancelled'],
+    rejected: [],
+    cancelled: [],
+};
+
+export function canTransition(from: string, to: string): boolean {
+    return (RESERVATION_TRANSITIONS[from] || []).includes(to);
+}
+
+/** Estados que ocupan cupo (contados contra `max_participants`). */
+export const SPOT_HOLDING_STATUSES = ['pending', 'approved', 'confirmed'];
+
 export async function createReservation(reservation: Reservation) {
     const res = await query(
         `INSERT INTO reservations (
@@ -66,7 +106,9 @@ export async function updateReservationStatus(id: number, status: string, paymen
 
 export async function getReservationsByUserId(userId: number) {
     const rows = await query(
-        `SELECT r.*, e.title as event_title, u.name as provider_name 
+        `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
+            e.location as event_location, e.price as event_price,
+            u.name as provider_name, u.email as provider_email
      FROM reservations r
      LEFT JOIN events e ON r.event_id = e.id
      LEFT JOIN users u ON r.provider_id = u.id
@@ -79,12 +121,21 @@ export async function getReservationsByUserId(userId: number) {
 
 export async function getReservationsByProviderId(providerId: number) {
     const rows = await query(
-        `SELECT r.*, e.title as event_title, u.name as user_name 
+        `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
+            e.location as event_location, e.price as event_price,
+            u.name as user_name, u.email as user_email
      FROM reservations r
      LEFT JOIN events e ON r.event_id = e.id
      LEFT JOIN users u ON r.user_id = u.id
      WHERE r.provider_id = $1
-     ORDER BY r.created_at DESC`,
+     ORDER BY
+        CASE r.status
+            WHEN 'pending' THEN 0
+            WHEN 'approved' THEN 1
+            WHEN 'confirmed' THEN 2
+            ELSE 3
+        END,
+        r.created_at DESC`,
         [providerId]
     );
     return rows || [];
@@ -92,8 +143,68 @@ export async function getReservationsByProviderId(providerId: number) {
 
 export async function getReservationById(id: number) {
     const rows = await query(
-        `SELECT * FROM reservations WHERE id = $1 LIMIT 1`,
+        `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
+            e.location as event_location, e.price as event_price, e.provider_id as event_provider_id,
+            u.name as user_name, u.email as user_email,
+            p.name as provider_name, p.email as provider_email
+     FROM reservations r
+     LEFT JOIN events e ON r.event_id = e.id
+     LEFT JOIN users u ON r.user_id = u.id
+     LEFT JOIN users p ON r.provider_id = p.id
+     WHERE r.id = $1 LIMIT 1`,
         [id]
     );
     return rows[0] || null;
+}
+
+/**
+ * Lugares ya reservados (ocupados o retenidos) para un evento.
+ *
+ * Es el guard de double-booking: cuenta las reservas en estado
+ * pending/approved/confirmed contra `max_participants`.
+ */
+export async function countHeldSpots(eventId: number): Promise<number> {
+    const rows = await query(
+        `SELECT COALESCE(SUM(number_of_spots), 0) AS held
+     FROM reservations
+     WHERE event_id = $1 AND status = ANY($2::text[])`,
+        [eventId, SPOT_HOLDING_STATUSES]
+    );
+    return Number(rows[0]?.held || 0);
+}
+
+/**
+ * Suma o resta lugares ocupados en el evento.
+ * Se usa al confirmar (suma) y al cancelar una reserva confirmada (resta).
+ */
+export async function adjustEventParticipants(eventId: number, delta: number) {
+    await query(
+        `UPDATE events
+        SET current_participants = GREATEST(0, COALESCE(current_participants, 0) + $1),
+            updated_at = NOW()
+      WHERE id = $2`,
+        [delta, eventId]
+    );
+}
+
+/** Resumen para las tabs del panel de reservas del proveedor. */
+export async function countReservationsByStatus(providerId: number) {
+    const rows = await query(
+        `SELECT status, COUNT(*)::int AS count
+     FROM reservations
+     WHERE provider_id = $1
+     GROUP BY status`,
+        [providerId]
+    );
+    const summary: Record<string, number> = {
+        pending: 0,
+        approved: 0,
+        confirmed: 0,
+        rejected: 0,
+        cancelled: 0,
+    };
+    for (const row of rows || []) {
+        summary[row.status] = Number(row.count || 0);
+    }
+    return summary;
 }

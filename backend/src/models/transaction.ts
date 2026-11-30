@@ -104,7 +104,14 @@ export async function updateTransactionStatus(paymentProvider: string, paymentId
       if (metadata?.resource === 'space') {
         const { updateSpaceBookingStatus } = require('./space-booking');
         await updateSpaceBookingStatus(transaction.booking_id, 'confirmed', 'paid');
+      } else if (metadata?.resource === 'reservation') {
+        // La confirmación completa de la reserva (cupo + email) la hace el
+        // webhook de MercadoPago (`confirmReservationFromPayment`), que además
+        // es idempotente. Acá solo dejamos el estado de la transacción alineado.
+        // Nada más: evitar el doble incremento de `current_participants`.
       } else {
+        // Reservas creadas antes del flujo con `metadata.resource`:
+        // se mantienen en el camino histórico.
         const { updateReservationStatus } = require('./reservation');
         await updateReservationStatus(transaction.booking_id, 'confirmed', 'completed');
       }

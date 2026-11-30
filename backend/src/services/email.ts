@@ -1,0 +1,291 @@
+/**
+ * Envío de correos del Club Sincrónica.
+ *
+ * Todas las notificaciones transaccionales (reservas, aprobaciones, cobros)
+ * salen desde la cuenta institucional del club: `clubsincronica@gmail.com`.
+ *
+ * La contraseña NUNCA va en el código: se lee de `SMTP_PASS` (en Render es
+ * una *contraseña de aplicación* de Google, no la contraseña de la cuenta).
+ *
+ * Si el SMTP no está configurado, `sendMail` no rompe el flujo: registra el
+ * aviso en el log y devuelve `false`. Un correo fallido no puede tumbar una
+ * reserva que ya quedó guardada en la base.
+ */
+
+import nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
+
+const FROM =
+  process.env.EMAIL_FROM || 'Club Sincrónica <clubsincronica@gmail.com>';
+
+let transporter: Transporter | null = null;
+let transporterChecked = false;
+
+/** Devuelve `true` si hay credenciales SMTP configuradas. */
+export function isEmailConfigured(): boolean {
+  return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
+function getTransporter(): Transporter | null {
+  if (transporterChecked) return transporter;
+  transporterChecked = true;
+
+  if (!isEmailConfigured()) {
+    console.warn(
+      '[email] SMTP_USER/SMTP_PASS no configurados: los correos no se enviarán.'
+    );
+    return null;
+  }
+
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = parseInt(process.env.SMTP_PORT || '587', 10);
+
+  transporter = nodemailer.createTransport({
+    host,
+    port,
+    // Puerto 465 = SSL directo; 587 = STARTTLS.
+    secure: port === 465,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+  });
+
+  return transporter;
+}
+
+export interface SendMailOptions {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}
+
+/**
+ * Envía un correo. Nunca lanza: un error de SMTP se loguea y se devuelve
+ * como `false` para que el llamador pueda seguir con el flujo de negocio.
+ */
+export async function sendMail(options: SendMailOptions): Promise<boolean> {
+  const client = getTransporter();
+  if (!client) {
+    console.warn(
+      `[email] (sin SMTP) To=${options.to} Subject="${options.subject}"\n${options.text}`
+    );
+    return false;
+  }
+
+  try {
+    await client.sendMail({
+      from: FROM,
+      to: options.to,
+      subject: options.subject,
+      text: options.text,
+      html: options.html,
+    });
+    console.log(`[email] enviado a ${options.to}: "${options.subject}"`);
+    return true;
+  } catch (error: any) {
+    console.error('[email] error al enviar:', error?.message || error);
+    return false;
+  }
+}
+
+function formatMoney(amount: number, currency = 'ARS'): string {
+  return new Intl.NumberFormat('es-AR', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 2,
+  }).format(Number(amount) || 0);
+}
+
+export interface ReservationEmailData {
+  guestName: string;
+  guestEmail: string;
+  eventTitle: string;
+  eventDate: string;
+  eventTime: string;
+  eventLocation: string;
+  providerName: string;
+  numberOfSpots: number;
+  totalPrice: number;
+  status: 'approved' | 'confirmed' | 'rejected' | 'cancelled';
+  checkoutUrl?: string;
+  appUrl?: string;
+}
+
+/**
+ * Email de confirmación de reserva (R5/R8 del spec).
+ *
+ * - `confirmed` → "tu reserva está confirmada" + detalle + (si hay) link de pago.
+ * - `approved`  → "tu reserva fue aprobada, completá el pago" + link de checkout.
+ * - `rejected` / `cancelled` → aviso correspondiente.
+ */
+export async function sendReservationEmail(
+  data: ReservationEmailData
+): Promise<boolean> {
+  const {
+    guestName,
+    guestEmail,
+    eventTitle,
+    eventDate,
+    eventTime,
+    eventLocation,
+    providerName,
+    numberOfSpots,
+    totalPrice,
+    status,
+    checkoutUrl,
+    appUrl,
+  } = data;
+
+  const spotsLabel =
+    numberOfSpots === 1 ? '1 lugar' : `${numberOfSpots} lugares`;
+  const detail = [
+    `Evento: ${eventTitle}`,
+    `Cuándo: ${eventDate}${eventTime ? ` a las ${eventTime}` : ''}`,
+    `Dónde: ${eventLocation || 'a confirmar'}`,
+    `Organiza: ${providerName}`,
+    `Lugares: ${spotsLabel}`,
+    `Total: ${formatMoney(totalPrice)}`,
+  ].join('\n');
+
+  const signatures: Record<string, { subject: string; intro: string; outro: string }> = {
+    confirmed: {
+      subject: `Reserva confirmada · ${eventTitle}`,
+      intro: `¡Hola ${guestName}! Tu reserva está confirmada.`,
+      outro:
+        'Te esperamos. Si necesitás cambiar algo, respondé este correo y lo vemos.',
+    },
+    approved: {
+      subject: `Reserva aprobada · ${eventTitle}`,
+      intro: `¡Hola ${guestName}! Tu reserva fue aprobada por ${providerName}.`,
+      outro:
+        'Completá el pago con el link de abajo para finalizar la reserva. Te avisamos por email apenas se confirme.',
+    },
+    rejected: {
+      subject: `Reserva no confirmada · ${eventTitle}`,
+      intro: `¡Hola ${guestName}! Lamentablemente no pudimos confirmar tu reserva para ${eventTitle}.`,
+      outro:
+        'Si creés que fue un error, respondé este correo y lo revisamos.',
+    },
+    cancelled: {
+      subject: `Reserva cancelada · ${eventTitle}`,
+      intro: `¡Hola ${guestName}! Tu reserva para ${eventTitle} fue cancelada.`,
+      outro:
+        'Tu lugar quedó liberado. Cuando quieras volver a reservar, escribinos.',
+    },
+  };
+
+  const copy = signatures[status];
+  const paymentBlock =
+    status === 'approved' && checkoutUrl
+      ? `\n\nPodés completar el pago acá:\n${checkoutUrl}`
+      : status === 'confirmed' && appUrl
+        ? `\n\nPodés ver tus reservas en la app:\n${appUrl}`
+        : '';
+
+  const text = `${copy.intro}\n\n${detail}${paymentBlock}\n\n${copy.outro}\n\nClub Sincrónica\nMar del Plata`;
+
+  const html = `
+    <div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.5;color:#1c2b39;max-width:520px">
+      <p>${copy.intro}</p>
+      <table style="border-collapse:collapse;margin:16px 0">
+        ${detail
+          .split('\n')
+          .map(
+            (line) =>
+              `<tr><td style="padding:4px 12px 4px 0;white-space:nowrap"><strong>${line.split(':')[0]}:</strong></td><td style="padding:4px 0">${line
+                .split(':')
+                .slice(1)
+                .join(':')
+                .trim()}</td></tr>`
+          )
+          .join('')}
+      </table>
+      ${
+        status === 'approved' && checkoutUrl
+          ? `<p><a href="${checkoutUrl}" style="display:inline-block;background:#0d7d5b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Completar el pago</a></p>`
+          : ''
+      }
+      ${
+        status === 'confirmed' && appUrl
+          ? `<p><a href="${appUrl}" style="color:#0d7d5b">Ver mis reservas en la app</a></p>`
+          : ''
+      }
+      <p>${copy.outro}</p>
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0" />
+      <p style="color:#64748b;font-size:13px">Club Sincrónica · Mar del Plata</p>
+    </div>
+  `;
+
+  return sendMail({
+    to: guestEmail,
+    subject: copy.subject,
+    text,
+    html,
+  });
+}
+
+/**
+ * Avisa al organizador que tiene una reserva nueva por aprobar.
+ */
+export async function sendNewReservationToProvider(data: {
+  providerEmail: string;
+  providerName: string;
+  guestName: string;
+  guestEmail: string;
+  eventTitle: string;
+  eventDate: string;
+  eventTime: string;
+  numberOfSpots: number;
+  totalPrice: number;
+  appUrl?: string;
+}): Promise<boolean> {
+  const {
+    providerEmail,
+    providerName,
+    guestName,
+    guestEmail,
+    eventTitle,
+    eventDate,
+    eventTime,
+    numberOfSpots,
+    totalPrice,
+    appUrl,
+  } = data;
+
+  const spotsLabel =
+    numberOfSpots === 1 ? '1 lugar' : `${numberOfSpots} lugares`;
+
+  const text = `¡Hola ${providerName}!
+
+Tenés una reserva nueva para "${eventTitle}" (${eventDate}${eventTime ? ` a las ${eventTime}` : ''}).
+
+Reservó: ${guestName} (${guestEmail})
+Lugares: ${spotsLabel}
+Total: ${formatMoney(totalPrice)}
+
+La reserva quedó en estado "pendiente": ${
+      appUrl
+        ? `aprobala o rechazala desde la app (${appUrl}).`
+        : 'aprobala o rechazala desde la app.'
+    }`;
+
+  return sendMail({
+    to: providerEmail,
+    subject: `Nueva reserva para aprobar · ${eventTitle}`,
+    text,
+    html: `
+      <div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.5;color:#1c2b39;max-width:520px">
+        <p>¡Hola ${providerName}!</p>
+        <p>Tenés una reserva nueva para <strong>${eventTitle}</strong> (${eventDate}${eventTime ? ` a las ${eventTime}` : ''}).</p>
+        <ul>
+          <li>Reservó: <strong>${guestName}</strong> (${guestEmail})</li>
+          <li>Lugares: ${spotsLabel}</li>
+          <li>Total: ${formatMoney(totalPrice)}</li>
+        </ul>
+        <p>La reserva quedó en estado <strong>pendiente</strong>:${appUrl ? ` <a href="${appUrl}">aprobala o rechazala desde la app</a>.` : ' aprobala o rechazala desde la app.'}</p>
+      </div>
+    `,
+  });
+}

@@ -126,11 +126,106 @@ router.post('/mercadopago', express.json(), async (req: Request, res: Response) 
         console.warn('MercadoPago API fetch failed:', err);
       }
       await updateTransactionStatus('mercadopago', paymentId, status);
+
+      // Si el pago corresponde a una reserva de evento, la confirmamos:
+      // liberamos el cupo, avisamos al cliente y mandamos el email.
+      if (status === 'approved') {
+        await confirmReservationFromPayment(paymentId);
+      }
     }
   } catch (err) {
     console.error('Failed to update transaction status for MercadoPago:', err);
   }
   res.sendStatus(200);
 });
+
+/**
+ * Confirma la reserva asociada a un pago de MercadoPago aprobado.
+ *
+ * La reserva se localiza por `transactions.booking_id` (la transacción que
+ * se creó junto al checkout). Es idempotente: si ya estaba confirmada,
+ * no vuelve a sumar cupos ni a mandar el email.
+ */
+async function confirmReservationFromPayment(paymentId: string) {
+  const { query } = require('../db/postgres-client');
+  const ReservationModel = require('../models/reservation');
+  const { sendReservationEmail } = require('../services/email');
+
+  try {
+    const txRows: any[] = await query(
+      `SELECT booking_id, metadata, amount FROM transactions
+       WHERE payment_provider = 'mercadopago' AND payment_id = $1 LIMIT 1`,
+      [paymentId]
+    );
+    const tx = txRows[0];
+    if (!tx || !tx.booking_id) return;
+
+    let metadata: any = {};
+    try {
+      metadata = typeof tx.metadata === 'string' ? JSON.parse(tx.metadata) : (tx.metadata || {});
+    } catch {
+      metadata = {};
+    }
+    if (metadata?.resource !== 'reservation') return;
+
+    const reservationId = Number(tx.booking_id);
+    const reservation = await ReservationModel.getReservationById(reservationId);
+    if (!reservation) return;
+
+    // Idempotente: ya confirmada → no hacemos nada.
+    if (reservation.status === 'confirmed') {
+      console.log(`[webhook] reservation ${reservationId} already confirmed`);
+      return;
+    }
+    if (!ReservationModel.canTransition(reservation.status, 'confirmed')) {
+      console.log(
+        `[webhook] reservation ${reservationId} in status "${reservation.status}" cannot be confirmed`
+      );
+      return;
+    }
+
+    await ReservationModel.updateReservationStatus(reservationId, 'confirmed', 'paid');
+
+    const eventId = reservation.event_id ? Number(reservation.event_id) : null;
+    if (eventId) {
+      await ReservationModel.adjustEventParticipants(
+        eventId,
+        Number(reservation.number_of_spots) || 1
+      );
+    }
+
+    try {
+      await query(
+        `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, $4)`,
+        [
+          reservation.user_id,
+          'Reserva confirmada',
+          `Tu reserva para "${reservation.event_title}" fue confirmada. ¡Te esperamos!`,
+          'reservation',
+        ]
+      );
+    } catch (err: any) {
+      console.error('[webhook] no se pudo crear la notificación:', err?.message);
+    }
+
+    await sendReservationEmail({
+      guestName: reservation.user_name || 'Alguien',
+      guestEmail: reservation.user_email || '',
+      eventTitle: reservation.event_title || 'Evento',
+      eventDate: reservation.event_date || '',
+      eventTime: reservation.event_start_time || '',
+      eventLocation: reservation.event_location || '',
+      providerName: reservation.provider_name || 'Club Sincrónica',
+      numberOfSpots: Number(reservation.number_of_spots) || 1,
+      totalPrice: Number(reservation.total_price) || 0,
+      status: 'confirmed',
+      appUrl: (process.env.APP_WEB_URL || 'https://clubsincronica-beta-testing.expo.app') + '/calendar',
+    });
+
+    console.log(`[webhook] reservation ${reservationId} confirmed via MercadoPago payment ${paymentId}`);
+  } catch (err: any) {
+    console.error('[webhook] error confirmando la reserva:', err?.message);
+  }
+}
 
 export default router;
