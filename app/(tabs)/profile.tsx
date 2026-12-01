@@ -1,55 +1,43 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Switch, Modal, TextInput, Alert } from 'react-native';
 import { TouchableScale } from '@/components/TouchableScale';
 import { AccessibleText, Heading } from '@/components/AccessibleText';
 import { OptimizedImage } from '@/components/OptimizedImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { 
-  Edit3, 
-  Star, 
-  MapPin, 
-  Calendar, 
-  Award, 
-  Settings, 
-  CreditCard, 
-  Bell, 
-  Shield, 
-  HelpCircle, 
+import {
+  Edit3,
+  Star,
+  MapPin,
+  Calendar,
+  Settings,
+  CreditCard,
+  Bell,
+  Shield,
+  HelpCircle,
   LogOut,
   ChevronRight,
   X,
   Save,
   Camera,
-  Trophy,
-  Heart,
   Activity,
   Clock,
   CheckCircle,
-  Plus,
-  Trash2,
   User,
   Mail,
   Lock,
   Globe,
   Building,
+  Users,
   Wallet
 } from 'lucide-react-native';
 import { useUser } from '@/hooks/user-store';
+import { useCalendar } from '@/hooks/calendar-store';
 import { Colors, Gradients } from '@/constants/colors';
 import { useAppSettings } from '@/hooks/app-settings-store';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { ConstellationBackground } from '@/components/ConstellationBackground';
 import * as ImagePicker from 'expo-image-picker';
-
-interface Achievement {
-  id: string;
-  title: string;
-  description: string;
-  icon: any;
-  earned: boolean;
-  earnedDate?: string;
-}
 
 interface Activity {
   id: string;
@@ -60,25 +48,26 @@ interface Activity {
   icon: any;
 }
 
-interface PaymentMethod {
-  id: string;
-  type: 'card' | 'paypal';
-  last4?: string;
-  brand?: string;
-  isDefault: boolean;
-}
+/** Etiqueta legible por estado de reserva (para la línea de actividad). */
+const RESERVATION_ACTIVITY_LABEL: Record<string, string> = {
+  pending: 'Pendiente de aprobación',
+  approved: 'Aprobada · falta el pago',
+  confirmed: 'Confirmada',
+  rejected: 'Rechazada',
+  cancelled: 'Cancelada',
+  waitlist: 'En lista de espera',
+};
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { currentUser, logout, updateUser, login } = useUser();
+  const { userReservations, providerReservations } = useCalendar();
   const { settings } = useAppSettings();
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(true);
   const [isEditModalVisible, setIsEditModalVisible] = useState(false);
   const [isLoginModalVisible, setIsLoginModalVisible] = useState(false);
   const [isSignupModalVisible, setIsSignupModalVisible] = useState(false);
-  const [isPaymentModalVisible, setIsPaymentModalVisible] = useState(false);
-  const [activeTab, setActiveTab] = useState<'activity' | 'achievements'>('activity');
   
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [signupForm, setSignupForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
@@ -94,14 +83,36 @@ export default function ProfileScreen() {
     avatar: currentUser?.avatar || '',
   });
 
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([
-    { id: '1', type: 'card', last4: '4242', brand: 'Visa', isDefault: true },
-    { id: '2', type: 'card', last4: '5555', brand: 'Mastercard', isDefault: false },
-  ]);
+  /**
+   * Actividad real: reservas del usuario (como asistente y como organizador)
+   * con su estado. Antes era un array vacío hardcodeado.
+   */
+  const activities: Activity[] = useMemo(() => {
+    const fromUserReservations: Activity[] = userReservations.map((reservation) => ({
+      id: `user-${reservation.id}`,
+      type: 'booking',
+      title: reservation.event?.title || 'Reserva',
+      description: `${RESERVATION_ACTIVITY_LABEL[reservation.status] || reservation.status} · ${reservation.numberOfSpots} ${reservation.numberOfSpots === 1 ? 'lugar' : 'lugares'}`,
+      date: reservation.createdAt,
+      icon: Calendar,
+    }));
 
-  const achievements: Achievement[] = [];
+    const fromProviderReservations: Activity[] = providerReservations.map((reservation) => ({
+      id: `provider-${reservation.id}`,
+      type: 'booking',
+      title: reservation.event?.title || 'Reserva recibida',
+      description: `${reservation.user?.name || 'Alguien'} reservó · ${RESERVATION_ACTIVITY_LABEL[reservation.status] || reservation.status}`,
+      date: reservation.createdAt,
+      icon: Users,
+    }));
 
-  const activities: Activity[] = [];
+    return [...fromUserReservations, ...fromProviderReservations]
+      .sort(
+        (a, b) =>
+          new Date(b.date).getTime() - new Date(a.date).getTime()
+      )
+      .slice(0, 20);
+  }, [userReservations, providerReservations]);
 
   /**
    * Elige la foto de perfil y la deja como data-URI comprimido en
@@ -187,25 +198,6 @@ export default function ProfileScreen() {
     } catch (error: any) {
       setAuthError(error?.message || 'No pudimos crear la cuenta. Intentá de nuevo.');
     }
-  };
-
-  const handleAddPaymentMethod = () => {
-    Alert.alert('Agregar Método de Pago', 'Esta función estará disponible pronto');
-  };
-
-  const handleDeletePaymentMethod = (id: string) => {
-    Alert.alert(
-      'Eliminar Método de Pago',
-      '¿Estás seguro de que deseas eliminar este método de pago?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: () => setPaymentMethods(paymentMethods.filter(pm => pm.id !== id)),
-        },
-      ]
-    );
   };
 
   if (!currentUser) {
@@ -319,8 +311,8 @@ export default function ProfileScreen() {
     {
       icon: CreditCard,
       title: 'Métodos de Pago',
-      subtitle: 'Gestiona tarjetas y facturación',
-      onPress: () => setIsPaymentModalVisible(true),
+      subtitle: 'Tarjetas, MercadoPago y cobros',
+      onPress: () => router.push('/payment-methods'),
       testId: 'payment-methods',
     },
     {
@@ -452,87 +444,40 @@ export default function ProfileScreen() {
 
         <View style={styles.tabContainer}>
           <View style={styles.tabButtons}>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'activity' && styles.tabButtonActive]}
-              onPress={() => setActiveTab('activity')}
-            >
-              <Activity size={18} color={activeTab === 'activity' ? Colors.primary : Colors.textLight} />
-              <Text style={[styles.tabButtonText, activeTab === 'activity' && styles.tabButtonTextActive]}>
+            <View style={[styles.tabButton, styles.tabButtonActive]}>
+              <Activity size={18} color={Colors.primary} />
+              <Text style={[styles.tabButtonText, styles.tabButtonTextActive]}>
                 Actividad
               </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.tabButton, activeTab === 'achievements' && styles.tabButtonActive]}
-              onPress={() => setActiveTab('achievements')}
-            >
-              <Trophy size={18} color={activeTab === 'achievements' ? Colors.primary : Colors.textLight} />
-              <Text style={[styles.tabButtonText, activeTab === 'achievements' && styles.tabButtonTextActive]}>
-                Logros
-              </Text>
-            </TouchableOpacity>
+            </View>
           </View>
 
-          {activeTab === 'activity' ? (
-            <View style={styles.activityList}>
-              {activities.length === 0 && (
-                <Text style={styles.activityDescription}>Todavía no tenés actividad registrada.</Text>
-              )}
-              {activities.map((activity) => (
-                <View key={activity.id} style={styles.activityItem}>
-                  <View style={[styles.activityIcon, activity.type === 'achievement' && styles.activityIconHighlight]}>
-                    <activity.icon size={20} color={activity.type === 'achievement' ? Colors.gold : Colors.primary} />
-                  </View>
-                  <View style={styles.activityContent}>
-                    <Text style={styles.activityTitle}>{activity.title}</Text>
-                    <Text style={styles.activityDescription}>{activity.description}</Text>
-                    <View style={styles.activityDate}>
-                      <Clock size={12} color={Colors.textLight} />
-                      <Text style={styles.activityDateText}>
-                        {new Date(activity.date).toLocaleDateString('es-ES', { 
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric'
-                        })}
-                      </Text>
-                    </View>
-                  </View>
+          <View style={styles.activityList}>
+            {activities.length === 0 && (
+              <Text style={styles.activityDescription}>Todavía no tenés actividad registrada.</Text>
+            )}
+            {activities.map((activity) => (
+              <View key={activity.id} style={styles.activityItem}>
+                <View style={[styles.activityIcon, activity.type === 'achievement' && styles.activityIconHighlight]}>
+                  <activity.icon size={20} color={activity.type === 'achievement' ? Colors.gold : Colors.primary} />
                 </View>
-              ))}
-            </View>
-          ) : (
-            <View style={styles.achievementGrid}>
-              {achievements.length === 0 && (
-                <Text style={styles.activityDescription}>Todavía no desbloqueaste logros.</Text>
-              )}
-              {achievements.map((achievement) => (
-                <View 
-                  key={achievement.id} 
-                  style={[styles.achievementCard, achievement.earned && styles.achievementCardEarned]}
-                >
-                  <View style={[styles.achievementIcon, achievement.earned && styles.achievementIconEarned]}>
-                    <achievement.icon 
-                      size={24} 
-                      color={achievement.earned ? Colors.gold : Colors.textLight} 
-                    />
-                  </View>
-                  <Text style={[styles.achievementTitle, achievement.earned && styles.achievementTitleEarned]}>
-                    {achievement.title}
-                  </Text>
-                  <Text style={styles.achievementDescription}>
-                    {achievement.description}
-                  </Text>
-                  {achievement.earned && achievement.earnedDate && (
-                    <Text style={styles.achievementDate}>
-                      {new Date(achievement.earnedDate).toLocaleDateString('es-ES', { 
+                <View style={styles.activityContent}>
+                  <Text style={styles.activityTitle}>{activity.title}</Text>
+                  <Text style={styles.activityDescription}>{activity.description}</Text>
+                  <View style={styles.activityDate}>
+                    <Clock size={12} color={Colors.textLight} />
+                    <Text style={styles.activityDateText}>
+                      {new Date(activity.date).toLocaleDateString('es-ES', {
+                        day: 'numeric',
                         month: 'short',
                         year: 'numeric'
                       })}
                     </Text>
-                  )}
+                  </View>
                 </View>
-              ))}
-            </View>
-          )}
+              </View>
+            ))}
+          </View>
         </View>
 
         <View style={styles.menuContainer}>
@@ -841,50 +786,6 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
-      <Modal
-        visible={isPaymentModalVisible}
-        animationType="slide"
-        transparent={true}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Métodos de Pago</Text>
-              <TouchableOpacity onPress={() => setIsPaymentModalVisible(false)}>
-                <X size={24} color={Colors.textLight} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={styles.modalBody}>
-              {paymentMethods.map((method) => (
-                <View key={method.id} style={styles.paymentMethod}>
-                  <View style={styles.paymentMethodInfo}>
-                    <CreditCard size={24} color={Colors.text} />
-                    <View style={styles.paymentMethodDetails}>
-                      <Text style={styles.paymentMethodBrand}>
-                        {method.brand} •••• {method.last4}
-                      </Text>
-                      {method.isDefault && (
-                        <View style={styles.defaultBadge}>
-                          <Text style={styles.defaultBadgeText}>Predeterminado</Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                  <TouchableOpacity onPress={() => handleDeletePaymentMethod(method.id)}>
-                    <Trash2 size={20} color={Colors.danger} />
-                  </TouchableOpacity>
-                </View>
-              ))}
-
-              <TouchableOpacity style={styles.addPaymentButton} onPress={handleAddPaymentMethod}>
-                <Plus size={20} color={Colors.text} />
-                <Text style={styles.addPaymentText}>Agregar método de pago</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </ConstellationBackground>
   );
 }
@@ -1355,62 +1256,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textLight,
   },
-  achievementGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  achievementCard: {
-    width: '48%',
-    backgroundColor: Colors.surface,
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    shadowColor: Colors.shadow,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-    opacity: 0.7,
-  },
-  achievementCardEarned: {
-    opacity: 1,
-    borderWidth: 1,
-    borderColor: Colors.gold,
-  },
-  achievementIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.background,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  achievementIconEarned: {
-    backgroundColor: Colors.gold + '20',
-  },
-  achievementTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textLight,
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  achievementTitleEarned: {
-    color: Colors.text,
-  },
-  achievementDescription: {
-    fontSize: 12,
-    color: Colors.textLight,
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  achievementDate: {
-    fontSize: 11,
-    color: Colors.gold,
-    fontWeight: '600',
-  },
   avatarEditContainer: {
     alignSelf: 'center',
     marginBottom: 24,
@@ -1478,57 +1323,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.text,
     fontWeight: '600',
-  },
-  paymentMethod: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.background,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-  },
-  paymentMethodInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  paymentMethodDetails: {
-    gap: 4,
-  },
-  paymentMethodBrand: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: Colors.text,
-  },
-  defaultBadge: {
-    backgroundColor: Colors.gold,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-    alignSelf: 'flex-start',
-  },
-  defaultBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  addPaymentButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.secondary,
-    padding: 16,
-    borderRadius: 12,
-    marginTop: 8,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-    borderStyle: 'dashed',
-  },
-  addPaymentText: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: Colors.text,
   },
 });
