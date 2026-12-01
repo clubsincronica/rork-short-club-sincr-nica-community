@@ -15,3 +15,37 @@ services:
         value: 3000
       - key: DATABASE_URL
         sync: false # We will enter the Neon Connection String manually
+
+      # ── MercadoPago ────────────────────────────────────────────────────────
+      # El callback tiene que coincidir EXACTAMENTE con el registrado en el
+      # panel de MercadoPago (App ID 6012549352137566).
+      - key: MERCADOPAGO_REDIRECT_URI
+        value: https://clubsincronica-backend.onrender.com/api/oauth/mp/callback
+      - key: MERCADOPAGO_SUCCESS_REDIRECT
+        value: https://clubsincronica-beta-testing.expo.app/mp-connected
+      # Secretos: se cargan a mano en el dashboard y el blueprint NO los pisa.
+      - key: MERCADOPAGO_APP_ID
+        sync: false
+      - key: MERCADOPAGO_CLIENT_SECRET
+        sync: false
+      - key: MERCADOPAGO_ACCESS_TOKEN
+        sync: false
+      - key: MERCADOPAGO_WEBHOOK_SECRET
+        sync: false
+
+      # ── Emails transaccionales (SMTP) ─────────────────────────────────────
+      # Salen desde clubsincronica@gmail.com.
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: 587
+      - key: SMTP_USER
+        value: clubsincronica@gmail.com
+      - key: SMTP_PASS
+        sync: false # Contraseña de aplicación de Google (nunca en el repo)
+      - key: EMAIL_FROM
+        value: Club Sincrónica <clubsincronica@gmail.com>
+
+      # ── App web ───────────────────────────────────────────────────────────
+      - key: APP_WEB_URL
+        value: https://clubsincronica-beta-testing.expo.app
