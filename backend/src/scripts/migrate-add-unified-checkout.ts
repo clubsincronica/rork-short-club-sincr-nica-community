@@ -63,7 +63,7 @@ async function migrate() {
             UPDATE reservations r
                SET item_type = 'event',
                    item_title = COALESCE(r.item_title, e.title),
-                   item_date = COALESCE(r.item_date, e.date),
+                   item_date = COALESCE(r.item_date, NULLIF(e.date, '')::date),
                    item_time = COALESCE(r.item_time, e.start_time),
                    item_location = COALESCE(r.item_location, e.location),
                    unit_price = COALESCE(

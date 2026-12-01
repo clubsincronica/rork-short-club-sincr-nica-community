@@ -170,8 +170,8 @@ const RESERVATION_SELECT = `
         ELSE 'reservation'
     END) AS item_type,
     COALESCE(r.item_title, e.title, sv.title, pr.title, lg.title) AS item_title,
-    COALESCE(r.item_date, e.date) AS item_date,
-    r.item_end_date AS item_end_date,
+    COALESCE(r.item_date::text, e.date) AS item_date,
+    r.item_end_date::text AS item_end_date,
     COALESCE(r.item_time, e.start_time) AS item_time,
     COALESCE(r.item_location, e.location, lg.location) AS item_location,
     COALESCE(r.unit_price, r.total_price / NULLIF(r.number_of_spots, 0), e.price) AS unit_price,
