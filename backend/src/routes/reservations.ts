@@ -18,6 +18,22 @@ function appUrl(path = ''): string {
     return `${base.replace(/\/$/, '')}${path}`;
 }
 
+/**
+ * Campos del punto de encuentro para `sendReservationEmail`.
+ *
+ * Sale del JOIN de reservas (`event_meeting_point`, `event_latitude`,
+ * `event_longitude`, `event_include_location_in_email`); el email decide
+ * qué mostrar según `includeLocationInEmail`.
+ */
+function meetingPointForEmail(reservation: any) {
+    return {
+        meetingPoint: reservation.event_meeting_point || undefined,
+        latitude: reservation.event_latitude ?? null,
+        longitude: reservation.event_longitude ?? null,
+        includeLocationInEmail: reservation.event_include_location_in_email !== false,
+    };
+}
+
 /** Notificación in-app (best effort: si falla, la reserva sigue siendo válida). */
 async function notifyUser(userId: number, title: string, message: string, type: string) {
     try {
@@ -253,7 +269,7 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
                     eventTitle: reservation.event_title || 'Evento',
                     eventDate: reservation.event_date || '',
                     eventTime: reservation.event_start_time || '',
-                    eventLocation: reservation.event_location || '',
+                    eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
                     providerName: reservation.provider_name || 'Club Sincrónica',
                     numberOfSpots: Number(reservation.number_of_spots) || 1,
                     totalPrice: Number(reservation.total_price) || 0,
@@ -324,7 +340,7 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
                     eventTitle: reservation.event_title || 'Evento',
                     eventDate: reservation.event_date || '',
                     eventTime: reservation.event_start_time || '',
-                    eventLocation: reservation.event_location || '',
+                    eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
                     providerName: reservation.provider_name || 'Club Sincrónica',
                     numberOfSpots: Number(reservation.number_of_spots) || 1,
                     totalPrice: Number(reservation.total_price) || 0,
@@ -361,7 +377,7 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
                 eventTitle: reservation.event_title || 'Evento',
                 eventDate: reservation.event_date || '',
                 eventTime: reservation.event_start_time || '',
-                eventLocation: reservation.event_location || '',
+                eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
                 providerName: reservation.provider_name || 'Club Sincrónica',
                 numberOfSpots: Number(reservation.number_of_spots) || 1,
                 totalPrice: Number(reservation.total_price) || 0,
@@ -392,7 +408,7 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
             eventTitle: reservation.event_title || 'Evento',
             eventDate: reservation.event_date || '',
             eventTime: reservation.event_start_time || '',
-            eventLocation: reservation.event_location || '',
+            eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
             providerName: reservation.provider_name || 'Club Sincrónica',
             numberOfSpots: Number(reservation.number_of_spots) || 1,
             totalPrice: Number(reservation.total_price) || 0,
@@ -451,7 +467,7 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
                 eventTitle: reservation.event_title || 'Evento',
                 eventDate: reservation.event_date || '',
                 eventTime: reservation.event_start_time || '',
-                eventLocation: reservation.event_location || '',
+                eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
                 providerName: reservation.provider_name || 'Club Sincrónica',
                 numberOfSpots: Number(reservation.number_of_spots) || 1,
                 totalPrice: amount,
@@ -494,7 +510,7 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
             eventTitle: reservation.event_title || 'Evento',
             eventDate: reservation.event_date || '',
             eventTime: reservation.event_start_time || '',
-            eventLocation: reservation.event_location || '',
+            eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
             providerName: reservation.provider_name || 'Club Sincrónica',
             numberOfSpots: Number(reservation.number_of_spots) || 1,
             totalPrice: amount,
@@ -565,7 +581,7 @@ router.post('/:id/confirm', authenticateJWT, async (req: any, res: express.Respo
             eventTitle: reservation.event_title || 'Evento',
             eventDate: reservation.event_date || '',
             eventTime: reservation.event_start_time || '',
-            eventLocation: reservation.event_location || '',
+            eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
             providerName: reservation.provider_name || 'Club Sincrónica',
             numberOfSpots: Number(reservation.number_of_spots) || 1,
             totalPrice: amount,

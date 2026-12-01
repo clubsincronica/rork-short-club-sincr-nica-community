@@ -191,6 +191,13 @@ export interface ReservationEmailData {
   status: 'approved' | 'confirmed' | 'rejected' | 'cancelled';
   checkoutUrl?: string;
   appUrl?: string;
+  /** Aclaración textual del punto de encuentro ("frente a la puerta..."). */
+  meetingPoint?: string | null;
+  /** Coordenadas geocodificadas para el link y el mapa estático. */
+  latitude?: number | null;
+  longitude?: number | null;
+  /** Si es false, NO se filtra la ubicación en el email (decisión por evento). */
+  includeLocationInEmail?: boolean;
 }
 
 /**
@@ -216,18 +223,52 @@ export async function sendReservationEmail(
     status,
     checkoutUrl,
     appUrl,
+    meetingPoint,
+    latitude,
+    longitude,
+    includeLocationInEmail = true,
   } = data;
 
   const spotsLabel =
     numberOfSpots === 1 ? '1 lugar' : `${numberOfSpots} lugares`;
-  const detail = [
+
+  // ── Punto de encuentro / Google Maps ─────────────────────────────────
+  // Si el evento apagó la ubicación en el email, no va NI la dirección NI el
+  // punto de encuentro NI el link al mapa.
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+
+  const mapUrl = hasCoords
+    ? `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
+    : eventLocation
+      ? `https://maps.google.com/?q=${encodeURIComponent(eventLocation)}`
+      : '';
+
+  // Imagen estática embebida: requiere GOOGLE_MAPS_API_KEY (la Static Maps
+  // API de Google es de pago por vista). Sin key, sólo va el link.
+  const staticMapsKey = process.env.GOOGLE_MAPS_API_KEY;
+  const staticMapUrl =
+    hasCoords && staticMapsKey
+      ? `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lon}` +
+        `&zoom=15&size=520x220&markers=color:0x0d7d5b%7C${lat},${lon}` +
+        `&key=${staticMapsKey}`
+      : '';
+
+  const detailLines = [
     `Evento: ${eventTitle}`,
     `Cuándo: ${eventDate}${eventTime ? ` a las ${eventTime}` : ''}`,
-    `Dónde: ${eventLocation || 'a confirmar'}`,
+  ];
+  if (includeLocationInEmail) {
+    detailLines.push(`Dónde: ${eventLocation || 'a confirmar'}`);
+    if (meetingPoint) detailLines.push(`Punto de encuentro: ${meetingPoint}`);
+  }
+  detailLines.push(
     `Organiza: ${providerName}`,
     `Lugares: ${spotsLabel}`,
-    `Total: ${formatMoney(totalPrice)}`,
-  ].join('\n');
+    `Total: ${formatMoney(totalPrice)}`
+  );
+  const detail = detailLines.join('\n');
 
   const signatures: Record<string, { subject: string; intro: string; outro: string }> = {
     confirmed: {
@@ -264,7 +305,21 @@ export async function sendReservationEmail(
         ? `\n\nPodés ver tus reservas en la app:\n${appUrl}`
         : '';
 
-  const text = `${copy.intro}\n\n${detail}${paymentBlock}\n\n${copy.outro}`;
+  const mapBlockText =
+    includeLocationInEmail && mapUrl
+      ? `\n\nVer en el mapa:\n${mapUrl}`
+      : '';
+
+  const text = `${copy.intro}\n\n${detail}${mapBlockText}${paymentBlock}\n\n${copy.outro}`;
+
+  const mapBlockHtml =
+    includeLocationInEmail && mapUrl
+      ? `<p style="margin:8px 0">${
+          staticMapUrl
+            ? `<a href="${mapUrl}"><img src="${staticMapUrl}" alt="Mapa del punto de encuentro" style="max-width:100%;border-radius:8px;border:1px solid #e3e8ee" /></a><br />`
+            : ''
+        }<a href="${mapUrl}" style="color:#0d7d5b;font-weight:600">Ver en el mapa →</a></p>`
+      : '';
 
   const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.5;color:#1c2b39;max-width:520px">
@@ -282,6 +337,7 @@ export async function sendReservationEmail(
           )
           .join('')}
       </table>
+      ${mapBlockHtml}
       ${
         status === 'approved' && checkoutUrl
           ? `<p><a href="${checkoutUrl}" style="display:inline-block;background:#0d7d5b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">Completar el pago</a></p>`

@@ -1317,13 +1317,16 @@ export const eventQueries = usePostgres ? {
     const res = await pgClient.query(
       `INSERT INTO events (
         provider_id, title, description, category, start_time, end_time, date, 
-        location, is_online, max_participants, current_participants, price, image, tags, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) 
+        location, is_online, max_participants, current_participants, price, image, tags, status,
+        latitude, longitude, meeting_point, include_location_in_email
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) 
       RETURNING id`,
       [
         event.providerId, event.title, event.description, event.category, event.startTime, event.endTime, event.date,
         event.location, event.isOnline, event.maxParticipants, event.currentParticipants, event.price, event.image,
-        JSON.stringify(event.tags), event.status
+        JSON.stringify(event.tags), event.status,
+        event.latitude ?? null, event.longitude ?? null, event.meetingPoint ?? null,
+        event.includeLocationInEmail ?? true
       ]
     );
     return { lastID: res[0]?.id ?? null };
@@ -1350,6 +1353,9 @@ export const eventQueries = usePostgres ? {
       // La foto se guarda como data-URI; acá se expone como URL pública para
       // que `GET /api/events` no devuelva todos los binarios.
       image: publicImageUrl('events', row.id, row.image),
+      // Punto de encuentro (email de confirmación)
+      meetingPoint: row.meeting_point,
+      includeLocationInEmail: row.include_location_in_email !== false,
       provider: {
         id: row.provider_id,
         name: row.provider_name,
@@ -1379,7 +1385,9 @@ export const eventQueries = usePostgres ? {
       maxParticipants: row.max_participants,
       currentParticipants: row.current_participants,
       tags: row.tags ? JSON.parse(row.tags) : [],
-      image: publicImageUrl('events', row.id, row.image)
+      image: publicImageUrl('events', row.id, row.image),
+      meetingPoint: row.meeting_point,
+      includeLocationInEmail: row.include_location_in_email !== false
     }));
   },
 
@@ -1403,7 +1411,9 @@ export const eventQueries = usePostgres ? {
       maxParticipants: row.max_participants,
       currentParticipants: row.current_participants,
       tags: row.tags ? JSON.parse(row.tags) : [],
-      image: publicImageUrl('events', row.id, row.image)
+      image: publicImageUrl('events', row.id, row.image),
+      meetingPoint: row.meeting_point,
+      includeLocationInEmail: row.include_location_in_email !== false
     };
   },
 
@@ -1435,12 +1445,21 @@ export const eventQueries = usePostgres ? {
         image = COALESCE($11, image),
         tags = COALESCE($12, tags),
         status = COALESCE($13, status),
+        latitude = COALESCE($14, latitude),
+        longitude = COALESCE($15, longitude),
+        meeting_point = COALESCE($16, meeting_point),
+        include_location_in_email = COALESCE($17, include_location_in_email),
         updated_at = NOW()
-      WHERE id = $14
+      WHERE id = $18
     `, [
       event.title, event.description, event.category, event.startTime, event.endTime, event.date,
       event.location, event.isOnline, event.maxParticipants, event.price, event.image,
-      event.tags ? JSON.stringify(event.tags) : null, event.status, id
+      event.tags ? JSON.stringify(event.tags) : null, event.status,
+      event.latitude ?? null, event.longitude ?? null, event.meetingPoint ?? null,
+      // `includeLocationInEmail` es booleano y puede ser false con sentido:
+      // por eso NO se ignora cuando viene false/true explícito.
+      event.includeLocationInEmail === undefined ? null : event.includeLocationInEmail,
+      id
     ]);
   }
 } : {

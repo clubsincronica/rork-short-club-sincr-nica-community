@@ -3,8 +3,25 @@ import { body, param, validationResult } from 'express-validator';
 import { eventQueries } from '../models/database-sqljs';
 import { authenticateJWT } from '../middleware/security';
 import { isPublicImageUrl, storedImageBytes } from '../services/image-url';
+import { geocodeAddress } from '../services/geocode';
 
 const router = express.Router();
+
+/**
+ * Completa `latitude`/`longitude` con Nominatim si vienen vacías y hay una
+ * dirección (`location`). Nunca falla: si no se puede geocodificar, el evento
+ * se guarda igual y el email mostrará sólo la dirección en texto.
+ */
+async function withGeocode(eventData: any): Promise<any> {
+    const hasCoords =
+        Number.isFinite(Number(eventData.latitude)) && Number.isFinite(Number(eventData.longitude));
+    if (hasCoords || !eventData.location) return eventData;
+
+    const coords = await geocodeAddress(eventData.location);
+    if (!coords) return eventData;
+
+    return { ...eventData, ...coords };
+}
 
 // Get all events
 router.get('/', async (req, res) => {
@@ -35,10 +52,10 @@ router.post(
         }
 
         try {
-            const eventData = {
+            const eventData = await withGeocode({
                 ...req.body,
                 providerId: req.user.userId
-            };
+            });
 
             const result = await eventQueries.createEvent(eventData);
             res.status(201).json({
@@ -109,7 +126,22 @@ router.put('/:id', authenticateJWT, async (req: any, res: express.Response) => {
             return res.status(403).json({ error: 'Forbidden: You do not own this event' });
         }
 
-        await eventQueries.updateEvent(id, req.body);
+        // Geocodificar sólo si cambió la dirección y no vienen coordenadas.
+        // Si ya las tiene el evento, se conservan (evita un request a
+        // Nominatim en cada edición que no toca la ubicación).
+        const bodyHasLocation = typeof req.body.location === 'string' && req.body.location.trim();
+        const locationChanged = bodyHasLocation && req.body.location !== event.location;
+        let payload = req.body;
+        if (locationChanged) {
+            const hasCoords =
+                Number.isFinite(Number(req.body.latitude)) && Number.isFinite(Number(req.body.longitude));
+            if (!hasCoords) {
+                const coords = await geocodeAddress(req.body.location);
+                payload = coords ? { ...req.body, ...coords } : req.body;
+            }
+        }
+
+        await eventQueries.updateEvent(id, payload);
         res.json({ message: 'Event updated successfully' });
     } catch (error: any) {
         console.error('Error updating event:', error);

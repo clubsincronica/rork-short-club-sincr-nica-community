@@ -361,6 +361,11 @@ async function confirmReservation(reservationId: number, paymentId: string) {
       eventDate: reservation.event_date || '',
       eventTime: reservation.event_start_time || '',
       eventLocation: reservation.event_location || '',
+      // Punto de encuentro / Google Maps (si el evento lo incluye)
+      meetingPoint: reservation.event_meeting_point || undefined,
+      latitude: reservation.event_latitude ?? null,
+      longitude: reservation.event_longitude ?? null,
+      includeLocationInEmail: reservation.event_include_location_in_email !== false,
       providerName: reservation.provider_name || 'Club Sincrónica',
       numberOfSpots: Number(reservation.number_of_spots) || 1,
       totalPrice: Number(reservation.total_price) || 0,

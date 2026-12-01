@@ -120,6 +120,8 @@ export async function getReservationsByUserId(userId: number) {
     const rows = await query(
         `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
             e.location as event_location, e.price as event_price,
+            e.meeting_point as event_meeting_point, e.latitude as event_latitude,
+            e.longitude as event_longitude, e.include_location_in_email as event_include_location_in_email,
             u.name as provider_name, u.email as provider_email
      FROM reservations r
      LEFT JOIN events e ON r.event_id = e.id
@@ -135,6 +137,8 @@ export async function getReservationsByProviderId(providerId: number) {
     const rows = await query(
         `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
             e.location as event_location, e.price as event_price,
+            e.meeting_point as event_meeting_point, e.latitude as event_latitude,
+            e.longitude as event_longitude, e.include_location_in_email as event_include_location_in_email,
             u.name as user_name, u.email as user_email
      FROM reservations r
      LEFT JOIN events e ON r.event_id = e.id
@@ -157,6 +161,8 @@ export async function getReservationById(id: number) {
     const rows = await query(
         `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
             e.location as event_location, e.price as event_price, e.provider_id as event_provider_id,
+            e.meeting_point as event_meeting_point, e.latitude as event_latitude,
+            e.longitude as event_longitude, e.include_location_in_email as event_include_location_in_email,
             u.name as user_name, u.email as user_email,
             p.name as provider_name, p.email as provider_email
      FROM reservations r
