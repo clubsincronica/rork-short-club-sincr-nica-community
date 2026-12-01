@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { productQueries } from '../models/database-sqljs';
 import { authenticateJWT } from '../middleware/security';
+import { isPublicImageUrl, storedImageBytes } from '../services/image-url';
 
 const router = Router();
 
@@ -34,6 +35,37 @@ router.get('/:id', async (req, res) => {
         res.json(product);
     } catch (error: any) {
         res.status(500).json({ error: error.message });
+    }
+});
+
+// Get one image of a product (`images` is an array that may hold data-URIs).
+// The list endpoint rewrites those entries to URLs pointing here.
+router.get('/:id/image/:index', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id);
+        const index = parseInt(req.params.index);
+        if (!Number.isInteger(id) || id < 1 || !Number.isInteger(index) || index < 0) {
+            return res.status(400).json({ error: 'Invalid product id or image index' });
+        }
+
+        const images = await productQueries.getImages(id);
+        const stored = images[index];
+        if (!stored) return res.status(404).json({ error: 'Product has no image at that index' });
+
+        if (isPublicImageUrl(stored)) {
+            return res.redirect(302, stored);
+        }
+
+        const decoded = storedImageBytes(stored);
+        if (!decoded) return res.status(404).json({ error: 'Stored image is not valid' });
+
+        res.set('Content-Type', decoded.mime);
+        res.set('Cache-Control', 'public, max-age=86400');
+        res.set('Content-Length', String(decoded.buffer.length));
+        return res.send(decoded.buffer);
+    } catch (error: any) {
+        console.error('Error serving product image:', error);
+        res.status(500).json({ error: 'Failed to serve image' });
     }
 });
 

@@ -3,6 +3,7 @@ import initSqlJs, { Database } from 'sql.js';
 import fs from 'fs';
 import path from 'path';
 import { CLUB_SUPERUSER_EMAILS } from '../config/club-admin';
+import { publicImageUrl } from '../services/image-url';
 
 // Helper function to convert row array to object (used by SQL.js)
 function rowToObject(columns: string[], values: any[]): any {
@@ -1346,6 +1347,9 @@ export const eventQueries = usePostgres ? {
       maxParticipants: row.max_participants,
       currentParticipants: row.current_participants,
       tags: row.tags ? JSON.parse(row.tags) : [],
+      // La foto se guarda como data-URI; acá se expone como URL pública para
+      // que `GET /api/events` no devuelva todos los binarios.
+      image: publicImageUrl('events', row.id, row.image),
       provider: {
         id: row.provider_id,
         name: row.provider_name,
@@ -1374,7 +1378,8 @@ export const eventQueries = usePostgres ? {
       isOnline: row.is_online,
       maxParticipants: row.max_participants,
       currentParticipants: row.current_participants,
-      tags: row.tags ? JSON.parse(row.tags) : []
+      tags: row.tags ? JSON.parse(row.tags) : [],
+      image: publicImageUrl('events', row.id, row.image)
     }));
   },
 
@@ -1397,12 +1402,20 @@ export const eventQueries = usePostgres ? {
       isOnline: row.is_online,
       maxParticipants: row.max_participants,
       currentParticipants: row.current_participants,
-      tags: row.tags ? JSON.parse(row.tags) : []
+      tags: row.tags ? JSON.parse(row.tags) : [],
+      image: publicImageUrl('events', row.id, row.image)
     };
   },
 
   deleteEvent: async (id: number) => {
     await pgClient.query(`DELETE FROM events WHERE id = $1`, [id]);
+  },
+
+  // Columna `image` en crudo (puede ser un data-URI). Para GET /:id/image,
+  // que necesita el binario y no la URL pública del listado.
+  getImage: async (id: number): Promise<string | null> => {
+    const rows = await pgClient.query(`SELECT image FROM events WHERE id = $1`, [id]);
+    return rows[0]?.image ?? null;
   },
 
   updateEvent: async (id: number, event: any) => {
@@ -1436,11 +1449,34 @@ export const eventQueries = usePostgres ? {
   getEvents: () => [],
   getEventsByProvider: (id: number) => [],
   getEventById: (id: number) => null,
+  getImage: (id: number): string | null => null,
   deleteEvent: (id: number) => { },
   updateEvent: (id: number, event: any) => { }
 };
 
 // Product queries
+/**
+ * Parsea `products.images` (JSON array) y reescribe los data-URIs por URLs
+ * públicas (`/api/products/:id/image/:index`) para que los listados no
+ * devuelvan binarios.
+ */
+function productImageUrls(row: any): string[] {
+  let parsed: unknown = [];
+  try {
+    parsed = row.images ? JSON.parse(row.images) : [];
+  } catch {
+    parsed = [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  // Reescribimos sólo lo que podemos servir desde acá (data-URI → URL).
+  // Lo demás (rutas `file://` del device, URLs de terceros) queda tal cual
+  // para no romper lo que la app ya mostraba.
+  return parsed.map((value, index) => {
+    const rewritten = publicImageUrl('products', row.id, value);
+    return rewritten ?? (typeof value === 'string' ? value : '');
+  });
+}
+
 export const productQueries = usePostgres ? {
   createProduct: async (product: any) => {
     const res = await pgClient.query(
@@ -1472,7 +1508,7 @@ export const productQueries = usePostgres ? {
       inStock: row.in_stock,
       stockCount: row.stock_count,
       shippingInfo: row.shipping_info,
-      images: row.images ? JSON.parse(row.images) : [],
+      images: productImageUrls(row),
       tags: row.tags ? JSON.parse(row.tags) : []
     }));
   },
@@ -1493,9 +1529,22 @@ export const productQueries = usePostgres ? {
       inStock: row.in_stock,
       stockCount: row.stock_count,
       shippingInfo: row.shipping_info,
-      images: row.images ? JSON.parse(row.images) : [],
+      images: productImageUrls(row),
       tags: row.tags ? JSON.parse(row.tags) : []
     };
+  },
+
+  // Columna `images` en crudo (array que puede contener data-URIs).
+  // Para GET /:id/image/:index, que necesita el binario.
+  getImages: async (id: number): Promise<string[]> => {
+    const rows = await pgClient.query(`SELECT images FROM products WHERE id = $1`, [id]);
+    if (!rows[0]?.images) return [];
+    try {
+      const parsed = JSON.parse(rows[0].images);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   },
 
   getProductsByProvider: async (providerId: number) => {
@@ -1508,7 +1557,7 @@ export const productQueries = usePostgres ? {
       inStock: row.in_stock,
       stockCount: row.stock_count,
       shippingInfo: row.shipping_info,
-      images: row.images ? JSON.parse(row.images) : [],
+      images: productImageUrls(row),
       tags: row.tags ? JSON.parse(row.tags) : []
     }));
   },
@@ -1545,6 +1594,7 @@ export const productQueries = usePostgres ? {
   createProduct: (product: any) => ({ lastID: 0 }),
   getProducts: () => [],
   getProductById: (id: number) => null,
+  getImages: (id: number): string[] => [],
   getProductsByProvider: (id: number) => [],
   updateProduct: (id: number, product: any) => { },
   deleteProduct: (id: number) => { }

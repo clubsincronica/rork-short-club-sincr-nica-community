@@ -81,7 +81,11 @@ app.use((req, res, next) => {
   next();
 });
 app.use(cors(getCorsOptions()));
-app.use(express.json());
+// Límite de12mb: las fotos de eventos/productos viajan como data-URI en el
+// body JSON (no hay disco persistente en Render Free ni subida a S3). El
+// default de express (100kb) rechazaba cualquier base64 con 413.
+// La autenticación y el rate limit de /api siguen aplicando igual.
+app.use(express.json({ limit: '12mb' }));
 
 // Webhook endpoints (must be before body parsers for Stripe)
 app.use('/api/webhooks', webhooksRoutes);

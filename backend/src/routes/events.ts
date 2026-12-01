@@ -2,6 +2,7 @@ import express from 'express';
 import { body, param, validationResult } from 'express-validator';
 import { eventQueries } from '../models/database-sqljs';
 import { authenticateJWT } from '../middleware/security';
+import { isPublicImageUrl, storedImageBytes } from '../services/image-url';
 
 const router = express.Router();
 
@@ -61,6 +62,37 @@ router.get('/provider/:userId', async (req, res) => {
     } catch (error) {
         console.error('Error fetching provider events:', error);
         res.status(500).json({ error: 'Failed to fetch provider events' });
+    }
+});
+
+// Get event image (stored as a data-URI in the `image` column)
+// The list endpoint returns a public URL pointing here, so that
+// `GET /api/events` stays light even when every event has a photo.
+router.get('/:id/image', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id);
+        if (!Number.isInteger(id) || id < 1) {
+            return res.status(400).json({ error: 'Invalid event id' });
+        }
+
+        const stored = await eventQueries.getImage(id);
+        if (!stored) return res.status(404).json({ error: 'Event has no image' });
+
+        // Already hosted elsewhere (http/https): redirect instead of proxying.
+        if (isPublicImageUrl(stored)) {
+            return res.redirect(302, stored);
+        }
+
+        const decoded = storedImageBytes(stored);
+        if (!decoded) return res.status(404).json({ error: 'Stored image is not valid' });
+
+        res.set('Content-Type', decoded.mime);
+        res.set('Cache-Control', 'public, max-age=86400');
+        res.set('Content-Length', String(decoded.buffer.length));
+        return res.send(decoded.buffer);
+    } catch (error: any) {
+        console.error('Error serving event image:', error);
+        res.status(500).json({ error: 'Failed to serve image' });
     }
 });
 
