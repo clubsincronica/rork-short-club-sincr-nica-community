@@ -15,6 +15,10 @@ const PRODUCTION_DEFAULTS = [
   'https://clubsincronica.app',
   'https://www.clubsincronica.app',
   'https://rork.com',
+  // Sitio público (Next.js en Netlify). Hoy sus llamadas al backend salen del
+  // servidor (SSR + route handlers), pero si alguna vez el browser pega
+  // directo a la API tiene que estar en la allowlist.
+  'https://club-website-796.netlify.app',
 ];
 
 export function parseOrigins(raw?: string | null): string[] {

@@ -50,6 +50,18 @@ describe('CORS origins', () => {
       expect(origins).toContain('https://rork.com');
     });
 
+    it('includes the public website (Netlify) in the production defaults', () => {
+      const origins = getAllowedOrigins(undefined);
+
+      expect(origins).toContain('https://club-website-796.netlify.app');
+      expect(
+        isOriginAllowed(
+          'https://club-website-796.netlify.app',
+          getAllowedOrigins(undefined)
+        )
+      ).toBe(true);
+    });
+
     it('does not duplicate entries', () => {
       const origins = getAllowedOrigins('https://rork.com,rork.com');
       const rorkEntries = origins.filter((o: string) => o.includes('rork.com'));
