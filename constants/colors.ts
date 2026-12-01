@@ -69,7 +69,6 @@ export const Gradients = {
 
 export const TabThemes = {
   services: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#fdae93' },
-  food: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#8f8b80' },
   messages: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#afc6fe' },
   profile: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#f4c542' },
   nearMe: { headerGradient: ['#16293a', '#2a4c60'] as const, accentColor: '#99eef5' },

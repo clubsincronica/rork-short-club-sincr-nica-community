@@ -3,7 +3,7 @@
 // desde el calendario (horarios, fechas, cupos y precios).
 import type { User } from '@/types/user';
 
-/** Id ficticio usado solo por los mocks legacy (mocks/data.ts). */
+/** Id ficticio del provider del club (id legacy, no numérico). */
 export const CLUB_PROVIDER_ID = 'club-sincronica';
 
 /**

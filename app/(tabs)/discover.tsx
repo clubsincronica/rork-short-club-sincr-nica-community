@@ -427,9 +427,6 @@ const styles = StyleSheet.create({
   lodgingContainer: {
     paddingBottom: 20,
   },
-  foodContainer: {
-    paddingBottom: 20,
-  },
   loadingContainer: {
     paddingHorizontal: 20,
   },

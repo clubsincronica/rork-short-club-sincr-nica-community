@@ -38,7 +38,6 @@ import { formatPrice } from '@/constants/currency';
 import { TouchableScale } from '@/components/TouchableScale';
 import { useCalendar } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
-// Removed: import { allMockUsers } from '@/mocks/data';
 
 const { width: screenWidth } = Dimensions.get('window');
 

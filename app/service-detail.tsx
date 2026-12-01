@@ -33,7 +33,6 @@ import {
 } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
 import { TouchableScale } from '@/components/TouchableScale';
-// import { mockServices, allMockUsers } from '@/mocks/data';
 import { Service } from '@/types/user';
 import { ServiceReservationModal } from '@/components/ServiceReservationModal';
 import { useCalendar } from '@/hooks/calendar-store';
