@@ -11,13 +11,24 @@ interface LodgingCardProps {
 }
 
 export function LodgingCard({ lodging, onPress }: LodgingCardProps) {
+  // El backend devuelve `host_name`/`host_avatar` planos y `images: []`
+  // cuando todavía no se cargó una foto; el card tolera ambos casos.
+  const coverImage = lodging.images?.[0];
+  const hostAvatar = lodging.host?.avatar;
+  const hostName = lodging.host?.name || 'Anfitrión';
+  const amenities = lodging.amenities ?? [];
+
   return (
     <FloatingCard
       style={styles.floatingContainer}
       intensity="medium"
     >
       <TouchableOpacity style={styles.container} onPress={onPress} testID="lodging-card">
-      <Image source={{ uri: lodging.images[0] }} style={styles.image} />
+      {coverImage ? (
+        <Image source={{ uri: coverImage }} style={styles.image} />
+      ) : (
+        <View style={[styles.image, styles.imagePlaceholder]} />
+      )}
       
       <View style={styles.content}>
         <View style={styles.header}>
@@ -29,8 +40,12 @@ export function LodgingCard({ lodging, onPress }: LodgingCardProps) {
         </View>
         
         <View style={styles.hostInfo}>
-          <Image source={{ uri: lodging.host.avatar }} style={styles.avatar} />
-          <Text style={styles.hostName}>Anfitrión: {lodging.host.name}</Text>
+          {hostAvatar ? (
+            <Image source={{ uri: hostAvatar }} style={styles.avatar} />
+          ) : (
+            <View style={[styles.avatar, styles.avatarPlaceholder]} />
+          )}
+          <Text style={styles.hostName}>Anfitrión: {hostName}</Text>
         </View>
         
         <Text style={styles.description} numberOfLines={2}>
@@ -38,21 +53,21 @@ export function LodgingCard({ lodging, onPress }: LodgingCardProps) {
         </Text>
         
         <View style={styles.amenities}>
-          {lodging.amenities.slice(0, 3).map((amenity, index) => (
+          {amenities.slice(0, 3).map((amenity, index) => (
             <View key={index} style={styles.amenityTag}>
               <Text style={styles.amenityText}>{amenity}</Text>
             </View>
           ))}
-          {lodging.amenities.length > 3 && (
-            <Text style={styles.moreAmenities}>+{lodging.amenities.length - 3} más</Text>
+          {amenities.length > 3 && (
+            <Text style={styles.moreAmenities}>+{amenities.length - 3} más</Text>
           )}
         </View>
         
         <View style={styles.footer}>
           <View style={styles.rating}>
             <Star size={14} color={Colors.warning} fill={Colors.warning} />
-            <Text style={styles.ratingText}>{lodging.rating}</Text>
-            <Text style={styles.reviewCount}>({lodging.reviewCount})</Text>
+            <Text style={styles.ratingText}>{lodging.rating ?? 0}</Text>
+            <Text style={styles.reviewCount}>({lodging.reviewCount ?? 0})</Text>
           </View>
           
           <View style={styles.details}>
@@ -90,6 +105,9 @@ const styles = StyleSheet.create({
     height: 200,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
+  },
+  imagePlaceholder: {
+    backgroundColor: Colors.surfaceLight,
   },
   content: {
     padding: 16,
@@ -130,6 +148,9 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     marginRight: 8,
+  },
+  avatarPlaceholder: {
+    backgroundColor: Colors.surfaceLight,
   },
   hostName: {
     fontSize: 16,

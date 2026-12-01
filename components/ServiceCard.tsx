@@ -11,13 +11,23 @@ interface ServiceCardProps {
 }
 
 export function ServiceCard({ service, onPress }: ServiceCardProps) {
+  // El backend puede devolver `images: []` y el proveedor en campos planos
+  // (`provider_name`/`provider_avatar`) en vez de un objeto `provider`.
+  const coverImage = service.images?.[0];
+  const providerAvatar = service.provider?.avatar;
+  const providerName = service.provider?.name || 'Proveedor';
+
   return (
     <FloatingCard 
       style={styles.floatingContainer} 
       intensity="medium"
     >
       <TouchableOpacity style={styles.container} onPress={onPress} testID="service-card">
-        <Image source={{ uri: service.images[0] }} style={styles.image} />
+        {coverImage ? (
+          <Image source={{ uri: coverImage }} style={styles.image} />
+        ) : (
+          <View style={[styles.image, styles.imagePlaceholder]} />
+        )}
         
         <View style={styles.content}>
           <View style={styles.header}>
@@ -28,8 +38,12 @@ export function ServiceCard({ service, onPress }: ServiceCardProps) {
           </View>
           
           <View style={styles.providerInfo}>
-            <Image source={{ uri: service.provider.avatar }} style={styles.avatar} />
-            <Text style={styles.providerName}>{service.provider.name}</Text>
+            {providerAvatar ? (
+              <Image source={{ uri: providerAvatar }} style={styles.avatar} />
+            ) : (
+              <View style={[styles.avatar, styles.avatarPlaceholder]} />
+            )}
+            <Text style={styles.providerName}>{providerName}</Text>
           </View>
           
           <Text style={styles.description} numberOfLines={2}>
@@ -39,8 +53,8 @@ export function ServiceCard({ service, onPress }: ServiceCardProps) {
           <View style={styles.footer}>
             <View style={styles.rating}>
               <Star size={14} color={Colors.warning} fill={Colors.warning} />
-              <Text style={styles.ratingText}>{service.rating}</Text>
-              <Text style={styles.reviewCount}>({service.reviewCount})</Text>
+              <Text style={styles.ratingText}>{service.rating ?? 0}</Text>
+              <Text style={styles.reviewCount}>({service.reviewCount ?? 0})</Text>
             </View>
             
             <View style={styles.details}>
@@ -92,6 +106,9 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
+  imagePlaceholder: {
+    backgroundColor: Colors.surfaceLight,
+  },
   content: {
     padding: 16,
   },
@@ -129,6 +146,9 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     marginRight: 8,
+  },
+  avatarPlaceholder: {
+    backgroundColor: Colors.surfaceLight,
   },
   providerName: {
     fontSize: 16,

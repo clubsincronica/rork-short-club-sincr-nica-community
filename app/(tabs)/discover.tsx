@@ -1,100 +1,140 @@
-import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
+import React, { useState, useMemo, useEffect } from 'react';
+import { View, StyleSheet, ScrollView, TextInput, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Search, Filter } from 'lucide-react-native';
 import { ServiceCard } from '@/components/ServiceCard';
 import { LodgingCard } from '@/components/LodgingCard';
-import { FoodCard } from '@/components/FoodCard';
 import { CategoryFilter } from '@/components/CategoryFilter';
 import { OnTodayBoard } from '@/components/OnTodayBoard';
 import { TouchableScale } from '@/components/TouchableScale';
 import { AccessibleText, Heading } from '@/components/AccessibleText';
 import { SkeletonCard } from '@/components/SkeletonLoader';
 import { useDebounce } from '@/hooks/useDebounce';
-import { mockServices, mockLodging, mockFoodProviders } from '@/mocks/data';
-import { ServiceCategory } from '@/types/user';
+import { useServices } from '@/hooks/services-store';
+import { useLodging } from '@/hooks/lodging-store';
+import { ServiceCategory, Service, Lodging } from '@/types/user';
 import { Colors } from '@/constants/colors';
 import { useCalendar } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
 import { useRouter } from 'expo-router';
 
-type ViewMode = 'services' | 'lodging' | 'food';
+type ViewMode = 'services' | 'lodging';
+
+/**
+ * Normaliza un servicio del backend al shape de `Service`.
+ *
+ * La API devuelve `provider_name`/`provider_avatar` planos (JOIN con users),
+ * `price` como string y sin `provider` embebido; los cards esperan un objeto
+ * `provider` y números.
+ */
+function normalizeService(raw: any): Service {
+  return {
+    id: String(raw?.id ?? ''),
+    providerId: String(raw?.providerId ?? raw?.provider_id ?? ''),
+    provider: {
+      id: String(raw?.providerId ?? raw?.provider_id ?? ''),
+      name: raw?.provider_name || 'Proveedor',
+      avatar: raw?.provider_avatar || '',
+    } as Service['provider'],
+    title: raw?.title ?? '',
+    description: raw?.description ?? '',
+    category: (raw?.category ?? 'healing') as ServiceCategory,
+    price: Number(raw?.price ?? 0),
+    duration: Number(raw?.duration ?? 60),
+    images: Array.isArray(raw?.images) ? raw.images : [],
+    location: raw?.location ?? undefined,
+    isOnline: Boolean(raw?.isOnline ?? raw?.is_online ?? false),
+    rating: Number(raw?.rating ?? 0),
+    reviewCount: Number(raw?.reviewCount ?? raw?.review_count ?? 0),
+    tags: Array.isArray(raw?.tags) ? raw.tags : [],
+  };
+}
+
+/** Ídem para alojamiento: `host_name`/`host_avatar` planos → objeto `host`. */
+function normalizeLodging(raw: any): Lodging {
+  return {
+    id: String(raw?.id ?? ''),
+    hostId: String(raw?.hostId ?? raw?.host_id ?? ''),
+    host: {
+      id: String(raw?.hostId ?? raw?.host_id ?? ''),
+      name: raw?.host_name || 'Anfitrión',
+      avatar: raw?.host_avatar || '',
+    } as Lodging['host'],
+    title: raw?.title ?? '',
+    description: raw?.description ?? '',
+    type: (raw?.type ?? 'retreat-center') as Lodging['type'],
+    pricePerNight: Number(raw?.pricePerNight ?? raw?.price_per_night ?? 0),
+    images: Array.isArray(raw?.images) ? raw.images : [],
+    location: raw?.location ?? '',
+    amenities: Array.isArray(raw?.amenities) ? raw.amenities : [],
+    maxGuests: Number(raw?.maxGuests ?? raw?.max_guests ?? 1),
+    rating: Number(raw?.rating ?? 0),
+    reviewCount: Number(raw?.reviewCount ?? raw?.review_count ?? 0),
+    availableDates: Array.isArray(raw?.availableDates) ? raw.availableDates : [],
+  };
+}
 
 export default function DiscoverScreen() {
   const insets = useSafeAreaInsets();
   const { upcomingEvents } = useCalendar();
   const { currentUser } = useUser();
   const router = useRouter();
+
+  // Datos reales desde el backend (los mocks quedaron fuera).
+  const { services: rawServices, isLoading: servicesLoading } = useServices();
+  const { lodgings: rawLodgings, isLoading: lodgingLoading, fetchLodgings } = useLodging();
+
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | 'all'>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('services');
-  const [isLoading] = useState<boolean>(false);
-  
-  if (__DEV__) {
-    console.log('DiscoverScreen rendered - this should appear in Rork preview');
-    console.log('Current user:', currentUser);
-    console.log('Upcoming events count:', upcomingEvents.length);
-    console.log('Upcoming events:', upcomingEvents);
-    console.log('Search query:', searchQuery);
-    console.log('Selected category:', selectedCategory);
-    console.log('View mode:', viewMode);
-  }
-  
+
+  // El store de lodging sólo trae los datos al montar (no hay provider).
+  useEffect(() => {
+    fetchLodgings();
+  }, []);
+
+  const isLoading = servicesLoading || lodgingLoading;
+
+  const services = useMemo(() => rawServices.map(normalizeService), [rawServices]);
+  const lodgings = useMemo(() => rawLodgings.map(normalizeLodging), [rawLodgings]);
+
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
   const filteredServices = useMemo(() => {
-    let filtered = mockServices;
-    
+    let filtered = services;
+
     if (selectedCategory !== 'all') {
       filtered = filtered.filter(service => service.category === selectedCategory);
     }
-    
+
     if (debouncedSearchQuery.trim()) {
       const query = debouncedSearchQuery.toLowerCase();
-      filtered = filtered.filter(service => 
+      filtered = filtered.filter(service =>
         service.title.toLowerCase().includes(query) ||
         service.description.toLowerCase().includes(query) ||
         service.provider.name.toLowerCase().includes(query) ||
         service.tags.some(tag => tag.toLowerCase().includes(query))
       );
     }
-    
+
     return filtered;
-  }, [debouncedSearchQuery, selectedCategory]);
+  }, [services, debouncedSearchQuery, selectedCategory]);
 
   const filteredLodging = useMemo(() => {
-    let filtered = mockLodging;
-    
+    let filtered = lodgings;
+
     if (debouncedSearchQuery.trim()) {
       const query = debouncedSearchQuery.toLowerCase();
-      filtered = filtered.filter(lodging => 
+      filtered = filtered.filter(lodging =>
         lodging.title.toLowerCase().includes(query) ||
         lodging.description.toLowerCase().includes(query) ||
         lodging.host.name.toLowerCase().includes(query) ||
         lodging.location.toLowerCase().includes(query)
       );
     }
-    
-    return filtered;
-  }, [debouncedSearchQuery]);
 
-  const filteredFoodProviders = useMemo(() => {
-    let filtered = mockFoodProviders;
-    
-    if (debouncedSearchQuery.trim()) {
-      const query = debouncedSearchQuery.toLowerCase();
-      filtered = filtered.filter(provider => 
-        provider.businessName.toLowerCase().includes(query) ||
-        provider.description.toLowerCase().includes(query) ||
-        provider.provider.name.toLowerCase().includes(query) ||
-        provider.tags.some(tag => tag.toLowerCase().includes(query)) ||
-        provider.cuisine.some(cuisine => cuisine.toLowerCase().includes(query)) ||
-        provider.specialties.some(specialty => specialty.toLowerCase().includes(query))
-      );
-    }
-    
     return filtered;
-  }, [debouncedSearchQuery]);
+  }, [lodgings, debouncedSearchQuery]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -156,17 +196,6 @@ export default function DiscoverScreen() {
                   Alojamiento
                 </AccessibleText>
               </TouchableScale>
-              <TouchableScale
-                style={[styles.viewModeButton, viewMode === 'food' && styles.activeViewMode]}
-                onPress={() => setViewMode('food')}
-                testID="food-tab"
-                accessibilityLabel="Ver alimentación"
-                accessibilityState={{ selected: viewMode === 'food' }}
-              >
-                <AccessibleText style={[styles.viewModeText, viewMode === 'food' && styles.activeViewModeText]}>
-                  Alimentación
-                </AccessibleText>
-              </TouchableScale>
             </View>
           </View>
         </View>
@@ -205,9 +234,7 @@ export default function DiscoverScreen() {
             >
               {viewMode === 'services' 
                 ? `${filteredServices.length} servicios encontrados`
-                : viewMode === 'lodging'
-                ? `${filteredLodging.length} lugares encontrados`
-                : `${filteredFoodProviders.length} proveedores encontrados`
+                : `${filteredLodging.length} lugares encontrados`
               }
             </AccessibleText>
           </View>
@@ -219,32 +246,48 @@ export default function DiscoverScreen() {
               ))}
             </View>
           ) : viewMode === 'services' ? (
-            <View style={styles.servicesContainer}>
-              {filteredServices.map((service) => (
-                <ServiceCard
-                  key={service.id}
-                  service={service}
-                  onPress={() => {}}
-                />
-              ))}
+            filteredServices.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyTitle}>Todavía no hay servicios publicados</Text>
+                <Text style={styles.emptyText}>
+                  Cuando un proveedor publique uno, va a aparecer acá.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.servicesContainer}>
+                {filteredServices.map((service) => (
+                  <ServiceCard
+                    key={service.id}
+                    service={service}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/service-detail',
+                        params: { serviceId: service.id, serviceName: service.title },
+                      })
+                    }
+                  />
+                ))}
+              </View>
+            )
+          ) : filteredLodging.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyTitle}>Todavía no hay alojamientos</Text>
+              <Text style={styles.emptyText}>
+                Cuando se publique uno, va a aparecer acá.
+              </Text>
             </View>
-          ) : viewMode === 'lodging' ? (
+          ) : (
             <View style={styles.lodgingContainer}>
               {filteredLodging.map((lodging) => (
                 <LodgingCard
                   key={lodging.id}
                   lodging={lodging}
-                  onPress={() => {}}
-                />
-              ))}
-            </View>
-          ) : (
-            <View style={styles.foodContainer}>
-              {filteredFoodProviders.map((foodProvider) => (
-                <FoodCard
-                  key={foodProvider.id}
-                  foodProvider={foodProvider}
-                  onPress={() => {}}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/lodging-detail',
+                      params: { lodgingId: lodging.id, lodgingName: lodging.title },
+                    })
+                  }
                 />
               ))}
             </View>
@@ -389,5 +432,23 @@ const styles = StyleSheet.create({
   },
   loadingContainer: {
     paddingHorizontal: 20,
+  },
+  emptyContainer: {
+    paddingHorizontal: 20,
+    paddingVertical: 32,
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: Colors.text,
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: Colors.textLight,
+    textAlign: 'center',
+    lineHeight: 20,
   },
 });

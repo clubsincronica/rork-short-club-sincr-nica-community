@@ -1,136 +1,472 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Image,
+  TextInput,
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Search, MessageCircle, Phone, Video, MoreHorizontal } from 'lucide-react-native';
-import { User } from '@/types/user';
+import { useLocalSearchParams } from 'expo-router';
+import { Search, MessageCircle } from 'lucide-react-native';
 import { Colors } from '@/constants/colors';
+import { apiRequest } from '@/utils/api';
+import { useUser } from '@/hooks/user-store';
+import { getSocket } from '@/utils/socket';
+import { messageEventBus } from '@/utils/messageEventBus';
 
-
-
-interface MockConversation {
-  id: string;
-  participant: User;
-  lastMessage: string;
-  timestamp: string;
+interface Conversation {
+  id: number;
+  otherUserId: number;
+  name: string;
+  avatar: string | null;
+  lastMessage: string | null;
+  lastMessageTime: string | null;
   unreadCount: number;
-  isOnline: boolean;
 }
 
-const mockConversations: MockConversation[] = [];
+interface ChatMessage {
+  id: number;
+  conversation_id: number;
+  sender_id: number;
+  receiver_id: number;
+  text: string;
+  created_at: string;
+}
+
+/** Sólo http(s)/data: sirven en todos los dispositivos (file:// es local). */
+function usableAvatar(value: unknown): string | null {
+  if (typeof value !== 'string' || !value) return null;
+  if (value.startsWith('http://') || value.startsWith('https://') || value.startsWith('data:')) {
+    return value;
+  }
+  return null;
+}
+
+function mapConversation(raw: any): Conversation {
+  return {
+    id: Number(raw?.id),
+    otherUserId: Number(raw?.other_user_id),
+    name: raw?.name || 'Usuario',
+    avatar: usableAvatar(raw?.avatar),
+    lastMessage: raw?.last_message || null,
+    lastMessageTime: raw?.last_message_time || raw?.created_at || null,
+    unreadCount: Number(raw?.unread_count) || 0,
+  };
+}
+
+function formatTime(iso?: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  return date.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+}
 
 export default function MessagesScreen() {
   const insets = useSafeAreaInsets();
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
+  const params = useLocalSearchParams<{
+    startConversationWith?: string;
+    userName?: string;
+    userAvatar?: string;
+  }>();
+  const { currentUser } = useUser();
+  const currentUserId = currentUser ? Number(currentUser.id) : null;
 
-  const filteredConversations = mockConversations.filter(conversation =>
-    conversation.participant.name.toLowerCase().includes(searchQuery.toLowerCase())
+  const [searchQuery, setSearchQuery] = useState('');
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [draft, setDraft] = useState('');
+
+  const scrollViewRef = useRef<ScrollView>(null);
+  const handledStartRef = useRef(false);
+
+  const loadConversations = useCallback(async () => {
+    if (!currentUserId) return;
+    try {
+      setListError(null);
+      const rows = await apiRequest<any[]>(
+        `/api/conversations/user/${currentUserId}`,
+        { auth: true }
+      );
+      setConversations((Array.isArray(rows) ? rows : []).map(mapConversation));
+    } catch (error: any) {
+      setListError(error?.message || 'No se pudieron cargar los mensajes.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [currentUserId]);
+
+  const markConversationRead = useCallback(
+    (conversationId: number) => {
+      if (!currentUserId) return;
+      apiRequest(`/api/conversations/${conversationId}/read`, {
+        method: 'POST',
+        auth: true,
+        body: { userId: currentUserId },
+      }).catch(() => {
+        // El badge sin leer es cosmético: no romper la pantalla por eso.
+      });
+    },
+    [currentUserId]
   );
 
-  const renderConversationList = () => (
-    <ScrollView style={styles.conversationsList} showsVerticalScrollIndicator={false}>
-      {filteredConversations.length === 0 && (
-        <View style={styles.emptyState}>
-          <MessageCircle size={32} color={Colors.textLight} />
-          <Text style={styles.emptyStateText}>Todavía no tenés conversaciones.</Text>
+  const loadMessages = useCallback(
+    async (conversationId: number) => {
+      setMessagesLoading(true);
+      try {
+        const res = await apiRequest<{ messages: any[] }>(
+          `/api/conversations/${conversationId}/messages?limit=100`,
+          { auth: true }
+        );
+        const rows = Array.isArray(res?.messages) ? res.messages : [];
+        setMessages(
+          rows.map((row) => ({
+            id: Number(row.id),
+            conversation_id: Number(row.conversation_id),
+            sender_id: Number(row.sender_id),
+            receiver_id: Number(row.receiver_id),
+            text: String(row.text ?? ''),
+            created_at: String(row.created_at ?? ''),
+          }))
+        );
+        markConversationRead(conversationId);
+        loadConversations();
+      } catch (error: any) {
+        Alert.alert(
+          'Error',
+          error?.message || 'No se pudieron cargar los mensajes de este chat.'
+        );
+      } finally {
+        setMessagesLoading(false);
+      }
+    },
+    [markConversationRead, loadConversations]
+  );
+
+  // Carga inicial de la lista de conversaciones.
+  useEffect(() => {
+    loadConversations();
+  }, [loadConversations]);
+
+  // Handoff desde user-profile / UserProfileView: crear (o traer) la
+  // conversación y abrirla.
+  useEffect(() => {
+    if (!currentUserId || handledStartRef.current) return;
+    const otherUserId = Number(params.startConversationWith);
+    if (!params.startConversationWith || Number.isNaN(otherUserId)) return;
+    handledStartRef.current = true;
+
+    (async () => {
+      try {
+        const conversation = await apiRequest<any>('/api/conversations', {
+          method: 'POST',
+          auth: true,
+          body: { user1Id: currentUserId, user2Id: otherUserId },
+        });
+        await loadConversations();
+        if (conversation?.id) {
+          setSelectedId(Number(conversation.id));
+        }
+      } catch (error: any) {
+        Alert.alert(
+          'Error',
+          error?.message || 'No se pudo iniciar la conversación.'
+        );
+      }
+    })();
+  }, [currentUserId, params.startConversationWith, loadConversations]);
+
+  // El chat abierto recibe mensajes en vivo por socket (fan-out global ya
+  // montado en _layout) y la lista se refresca para reflejar el último mensaje.
+  useEffect(() => {
+    const unsubscribe = messageEventBus.onNewMessage((message) => {
+      const conversationId = Number(message.conversation_id);
+
+      if (selectedId != null && conversationId === selectedId) {
+        setMessages((prev) =>
+          prev.some((item) => item.id === Number(message.id))
+            ? prev
+            : [
+                ...prev,
+                {
+                  id: Number(message.id),
+                  conversation_id: conversationId,
+                  sender_id: Number(message.sender_id),
+                  receiver_id: Number(message.receiver_id),
+                  text: String(message.text ?? ''),
+                  created_at: String(message.created_at ?? ''),
+                },
+              ]
+        );
+        markConversationRead(selectedId);
+      }
+
+      loadConversations();
+      return true;
+    });
+    return unsubscribe;
+  }, [selectedId, loadConversations, markConversationRead]);
+
+  // Errores de envío del backend (message:error).
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+    const onError = (data: { error?: string }) => {
+      Alert.alert('No se pudo enviar', data?.error || 'Error al enviar el mensaje.');
+    };
+    socket.on('message:error', onError);
+    return () => {
+      socket.off('message:error', onError);
+    };
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      const timer = setTimeout(
+        () => scrollViewRef.current?.scrollToEnd({ animated: false }),
+        80
+      );
+      return () => clearTimeout(timer);
+    }
+  }, [messages.length]);
+
+  const selectConversation = (conversation: Conversation) => {
+    setSelectedId(conversation.id);
+    setMessages([]);
+    loadMessages(conversation.id);
+  };
+
+  const sendDraft = () => {
+    const text = draft.trim();
+    const conversation = conversations.find((item) => item.id === selectedId);
+    if (!text || !conversation || selectedId == null) return;
+
+    const socket = getSocket();
+    if (!socket || !socket.connected) {
+      Alert.alert(
+        'Sin conexión',
+        'No se pudo enviar el mensaje. Probá de nuevo cuando tengas conexión.'
+      );
+      return;
+    }
+
+    socket.emit('message:send', {
+      conversationId: selectedId,
+      receiverId: conversation.otherUserId,
+      text,
+    });
+    // El eco `message:new` por socket agrega el mensaje a la lista.
+    setDraft('');
+  };
+
+  const filteredConversations = conversations.filter((conversation) => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+    return (
+      conversation.name.toLowerCase().includes(query) ||
+      (conversation.lastMessage ?? '').toLowerCase().includes(query)
+    );
+  });
+
+  const selectedConversation =
+    conversations.find((item) => item.id === selectedId) ?? null;
+  const unreadTotal = conversations.reduce(
+    (sum, conversation) => sum + conversation.unreadCount,
+    0
+  );
+
+  const renderConversationList = () => {
+    if (loading) {
+      return (
+        <View style={styles.centerState}>
+          <ActivityIndicator size="large" color={Colors.primary} />
         </View>
-      )}
-      {filteredConversations.map((conversation) => (
-        <TouchableOpacity
-          key={conversation.id}
-          style={[
-            styles.conversationItem,
-            selectedConversation === conversation.id && styles.selectedConversation
-          ]}
-          onPress={() => setSelectedConversation(conversation.id)}
-          testID={`conversation-${conversation.id}`}
-        >
-          <View style={styles.avatarContainer}>
-            <Image source={{ uri: conversation.participant.avatar }} style={styles.avatar} />
-            {conversation.isOnline && <View style={styles.onlineIndicator} />}
-          </View>
-          
-          <View style={styles.conversationContent}>
-            <View style={styles.conversationHeader}>
-              <Text style={styles.participantName}>{conversation.participant.name}</Text>
-              <Text style={styles.timestamp}>{conversation.timestamp}</Text>
-            </View>
-            <View style={styles.messagePreview}>
-              <Text style={styles.lastMessage} numberOfLines={1}>
-                {conversation.lastMessage}
-              </Text>
-              {conversation.unreadCount > 0 && (
-                <View style={styles.unreadBadge}>
-                  <Text style={styles.unreadCount}>{conversation.unreadCount}</Text>
-                </View>
-              )}
-            </View>
-          </View>
-        </TouchableOpacity>
-      ))}
-    </ScrollView>
-  );
+      );
+    }
 
-  const renderChatView = () => {
-    const conversation = mockConversations.find(c => c.id === selectedConversation);
-    if (!conversation) return null;
+    if (listError) {
+      return (
+        <View style={styles.centerState}>
+          <MessageCircle size={32} color={Colors.textLight} />
+          <Text style={styles.centerStateTitle}>{listError}</Text>
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={() => {
+              setLoading(true);
+              loadConversations();
+            }}
+          >
+            <Text style={styles.retryButtonText}>Reintentar</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    if (filteredConversations.length === 0) {
+      return (
+        <View style={styles.centerState}>
+          <MessageCircle size={32} color={Colors.textLight} />
+          <Text style={styles.centerStateTitle}>
+            {conversations.length === 0
+              ? 'Todavía no tenés conversaciones.'
+              : 'No encontramos conversaciones con esa búsqueda.'}
+          </Text>
+        </View>
+      );
+    }
 
     return (
-      <View style={styles.chatContainer}>
+      <ScrollView
+        style={styles.conversationsList}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadConversations();
+            }}
+            tintColor={Colors.primary}
+          />
+        }
+      >
+        {filteredConversations.map((conversation) => (
+          <TouchableOpacity
+            key={conversation.id}
+            style={[
+              styles.conversationItem,
+              selectedConversation?.id === conversation.id &&
+                styles.selectedConversation,
+            ]}
+            onPress={() => selectConversation(conversation)}
+            testID={`conversation-${conversation.id}`}
+          >
+            <View style={styles.avatarContainer}>
+              {conversation.avatar ? (
+                <Image
+                  source={{ uri: conversation.avatar }}
+                  style={styles.avatar}
+                />
+              ) : (
+                <View style={[styles.avatar, styles.avatarPlaceholder]} />
+              )}
+            </View>
+
+            <View style={styles.conversationContent}>
+              <View style={styles.conversationHeader}>
+                <Text style={styles.participantName} numberOfLines={1}>
+                  {conversation.name}
+                </Text>
+                <Text style={styles.timestamp}>
+                  {formatTime(conversation.lastMessageTime)}
+                </Text>
+              </View>
+              <View style={styles.messagePreview}>
+                <Text style={styles.lastMessage} numberOfLines={1}>
+                  {conversation.lastMessage ?? 'Sin mensajes todavía'}
+                </Text>
+                {conversation.unreadCount > 0 && (
+                  <View style={styles.unreadBadge}>
+                    <Text style={styles.unreadCount}>
+                      {conversation.unreadCount}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    );
+  };
+
+  const renderChatView = () => {
+    if (!selectedConversation) return null;
+
+    return (
+      <KeyboardAvoidingView
+        style={styles.chatContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+      >
         <View style={styles.chatHeader}>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.backButton}
-            onPress={() => setSelectedConversation(null)}
+            onPress={() => {
+              setSelectedId(null);
+              setMessages([]);
+              setDraft('');
+              loadConversations();
+            }}
             testID="back-button"
           >
             <Text style={styles.backButtonText}>← Atrás</Text>
           </TouchableOpacity>
-          
+
           <View style={styles.chatHeaderInfo}>
-            <Image source={{ uri: conversation.participant.avatar }} style={styles.chatAvatar} />
-            <View>
-              <Text style={styles.chatParticipantName}>{conversation.participant.name}</Text>
-              <Text style={styles.chatStatus}>
-                {conversation.isOnline ? 'En línea' : 'Visto hace 2h'}
-              </Text>
-            </View>
-          </View>
-          
-          <View style={styles.chatActions}>
-            <TouchableOpacity style={styles.chatActionButton} testID="phone-button">
-              <Phone size={20} color={Colors.text} />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.chatActionButton} testID="video-button">
-              <Video size={20} color={Colors.text} />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.chatActionButton} testID="more-button">
-              <MoreHorizontal size={20} color={Colors.text} />
-            </TouchableOpacity>
+            {selectedConversation.avatar ? (
+              <Image
+                source={{ uri: selectedConversation.avatar }}
+                style={styles.chatAvatar}
+              />
+            ) : (
+              <View style={[styles.chatAvatar, styles.avatarPlaceholder]} />
+            )}
+            <Text style={styles.chatParticipantName} numberOfLines={1}>
+              {selectedConversation.name}
+            </Text>
           </View>
         </View>
 
-        <ScrollView style={styles.messagesContainer} showsVerticalScrollIndicator={false}>
-          <View style={styles.messageReceived}>
-            <Text style={styles.messageText}>
-              ¡Hola! Estoy interesado en reservar una sesión de Reiki. ¿Qué horarios tienes disponibles esta semana?
-            </Text>
-            <Text style={styles.messageTime}>Ayer, 2:30 PM</Text>
+        {messagesLoading ? (
+          <View style={styles.centerState}>
+            <ActivityIndicator size="large" color={Colors.primary} />
           </View>
-          
-          <View style={styles.messageSent}>
-            <Text style={styles.messageText}>
-              ¡Hola! Tengo disponibilidad el miércoles a las 3 PM o el viernes a las 10 AM. Ambas sesiones serían de 60 minutos. ¿Te funcionaría alguna de esas?
-            </Text>
-            <Text style={styles.messageTime}>Ayer, 3:15 PM</Text>
-          </View>
-          
-          <View style={styles.messageReceived}>
-            <Text style={styles.messageText}>
-              {conversation.lastMessage}
-            </Text>
-            <Text style={styles.messageTime}>Hoy, 10:30 AM</Text>
-          </View>
-        </ScrollView>
+        ) : (
+          <ScrollView
+            ref={scrollViewRef}
+            style={styles.messagesContainer}
+            showsVerticalScrollIndicator={false}
+          >
+            {messages.length === 0 && (
+              <Text style={styles.emptyChatText}>
+                Todavía no hay mensajes. Decí hola 👋
+              </Text>
+            )}
+            {messages.map((message) => {
+              const isMine = Number(message.sender_id) === currentUserId;
+              return (
+                <View
+                  key={message.id}
+                  style={isMine ? styles.messageSent : styles.messageReceived}
+                >
+                  <Text style={styles.messageText}>{message.text}</Text>
+                  <Text style={styles.messageTime}>
+                    {formatTime(message.created_at)}
+                  </Text>
+                </View>
+              );
+            })}
+          </ScrollView>
+        )}
 
         <View style={styles.messageInputContainer}>
           <TextInput
@@ -138,13 +474,23 @@ export default function MessagesScreen() {
             placeholder="Escribe un mensaje..."
             placeholderTextColor={Colors.textLight}
             multiline
+            value={draft}
+            onChangeText={setDraft}
             testID="message-input"
           />
-          <TouchableOpacity style={styles.sendButton} testID="send-button">
+          <TouchableOpacity
+            style={[
+              styles.sendButton,
+              !draft.trim() && styles.sendButtonDisabled,
+            ]}
+            onPress={sendDraft}
+            disabled={!draft.trim()}
+            testID="send-button"
+          >
             <Text style={styles.sendButtonText}>Enviar</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     );
   };
 
@@ -156,7 +502,7 @@ export default function MessagesScreen() {
             <View style={styles.headerContent}>
               <Text style={styles.headerTitle}>Mensajes</Text>
               <Text style={styles.headerSubtitle}>Conecta con tu comunidad</Text>
-              
+
               <View style={styles.searchContainer}>
                 <Search size={20} color={Colors.textLight} />
                 <TextInput
@@ -175,21 +521,14 @@ export default function MessagesScreen() {
             <View style={styles.statsContainer}>
               <View style={styles.statItem}>
                 <MessageCircle size={20} color={Colors.text} />
-                <Text style={styles.statValue}>{mockConversations.length}</Text>
+                <Text style={styles.statValue}>{conversations.length}</Text>
                 <Text style={styles.statLabel}>Chats Activos</Text>
               </View>
               <View style={styles.statItem}>
-                <View style={[styles.statIcon, { backgroundColor: Colors.success }]} />
-                <Text style={styles.statValue}>
-                  {mockConversations.filter(c => c.isOnline).length}
-                </Text>
-                <Text style={styles.statLabel}>En Línea Ahora</Text>
-              </View>
-              <View style={styles.statItem}>
-                <View style={[styles.statIcon, { backgroundColor: Colors.warning }]} />
-                <Text style={styles.statValue}>
-                  {mockConversations.reduce((sum, c) => sum + c.unreadCount, 0)}
-                </Text>
+                <View
+                  style={[styles.statIcon, { backgroundColor: Colors.warning }]}
+                />
+                <Text style={styles.statValue}>{unreadTotal}</Text>
                 <Text style={styles.statLabel}>No Leídos</Text>
               </View>
             </View>
@@ -205,16 +544,30 @@ export default function MessagesScreen() {
 }
 
 const styles = StyleSheet.create({
-  emptyState: {
+  centerState: {
+    flex: 1,
     paddingVertical: 48,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 10,
     paddingHorizontal: 24,
   },
-  emptyStateText: {
+  centerStateTitle: {
     color: Colors.textLight,
     fontSize: 14,
     textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 8,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  retryButtonText: {
+    color: Colors.white,
+    fontSize: 14,
+    fontWeight: '600',
   },
   container: {
     flex: 1,
@@ -323,16 +676,8 @@ const styles = StyleSheet.create({
     height: 50,
     borderRadius: 25,
   },
-  onlineIndicator: {
-    position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: Colors.success,
-    borderWidth: 2,
-    borderColor: Colors.white,
+  avatarPlaceholder: {
+    backgroundColor: Colors.surfaceLight,
   },
   conversationContent: {
     flex: 1,
@@ -347,6 +692,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: Colors.text,
+    flex: 1,
+    marginRight: 8,
   },
   timestamp: {
     fontSize: 12,
@@ -412,17 +759,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: Colors.text,
+    flex: 1,
   },
-  chatStatus: {
-    fontSize: 12,
+  emptyChatText: {
+    textAlign: 'center',
     color: Colors.textLight,
-  },
-  chatActions: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  chatActionButton: {
-    padding: 8,
+    fontSize: 14,
+    marginTop: 32,
   },
   messagesContainer: {
     flex: 1,
@@ -484,6 +827,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 20,
+  },
+  sendButtonDisabled: {
+    opacity: 0.5,
   },
   sendButtonText: {
     fontSize: 14,
