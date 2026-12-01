@@ -96,6 +96,8 @@ export default function AddEventScreen() {
     price: 0,
     tags: '',
     image: '',
+    meetingPoint: '',
+    includeLocationInEmail: true,
     requiresApproval: false,
     allowCancellation: true,
     cancellationHours: 24,
@@ -124,6 +126,8 @@ export default function AddEventScreen() {
         price: editingEvent.price,
         tags: editingEvent.tags.join(', '),
         image: editingEvent.image || '',
+        meetingPoint: editingEvent.meetingPoint || '',
+        includeLocationInEmail: editingEvent.includeLocationInEmail !== false,
         requiresApproval: false, // Default values for new fields
         allowCancellation: true,
         cancellationHours: 24,
@@ -268,6 +272,8 @@ export default function AddEventScreen() {
         // `CalendarEvent.image` es `string | undefined`; el store ya lo
         // convierte en null al mandarlo al backend.
         ...(eventForm.image ? { image: eventForm.image } : {}),
+        meetingPoint: eventForm.meetingPoint.trim() || undefined,
+        includeLocationInEmail: eventForm.includeLocationInEmail,
       };
 
       if (isEditing && editingEvent) {
@@ -564,6 +570,48 @@ export default function AddEventScreen() {
         />
         {errors.location && <Text style={styles.errorText}>{errors.location}</Text>}
       </View>
+
+      {!eventForm.isOnline && (
+        <>
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Punto de encuentro</Text>
+            <Text style={styles.inputHint}>
+              Aclaración que llega en el email de confirmación (ej: "frente a la
+              puerta del parque").
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={eventForm.meetingPoint}
+              onChangeText={(text) =>
+                setEventForm({ ...eventForm, meetingPoint: text })
+              }
+              placeholder="Cómo reconocer el lugar de encuentro"
+              maxLength={200}
+            />
+          </View>
+
+          <View style={styles.switchGroup}>
+            <View style={styles.switchLeft}>
+              <MapPin size={20} color={Colors.text} />
+              <View style={styles.switchTextWrap}>
+                <Text style={styles.switchLabel}>Incluir ubicación en el email</Text>
+                <Text style={styles.inputHint}>
+                  Se geocodifica la dirección para agregar un link (y un mapa)
+                  al correo de confirmación.
+                </Text>
+              </View>
+            </View>
+            <Switch
+              value={eventForm.includeLocationInEmail}
+              onValueChange={(value) =>
+                setEventForm({ ...eventForm, includeLocationInEmail: value })
+              }
+              trackColor={{ false: Colors.border, true: Colors.primary }}
+              thumbColor={Colors.white}
+            />
+          </View>
+        </>
+      )}
 
       <View style={styles.inputGroup}>
         <Text style={styles.inputLabel}>Precio (ARS)</Text>
@@ -1044,6 +1092,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: Colors.text,
     fontWeight: '500',
+  },
+  switchTextWrap: {
+    flex: 1,
+    gap: 2,
   },
   priceContainer: {
     flexDirection: 'row',

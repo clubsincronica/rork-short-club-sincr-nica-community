@@ -151,6 +151,10 @@ export interface CalendarEvent {
   tags: string[];
   recurring?: RecurringPattern;
   status: EventStatus;
+  /** Aclaracion textual del punto de encuentro (email de confirmacion). */
+  meetingPoint?: string;
+  /** Si es false, la ubicacion NO se incluye en el email de confirmacion. */
+  includeLocationInEmail?: boolean;
 }
 
 export interface RecurringPattern {

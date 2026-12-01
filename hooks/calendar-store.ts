@@ -57,6 +57,8 @@ export function mapApiEvent(raw: any): CalendarEvent {
     price: Number(raw?.price ?? 0),
     image: raw?.image ?? undefined,
     tags: Array.isArray(raw?.tags) ? raw.tags : [],
+    meetingPoint: raw?.meetingPoint ?? raw?.meeting_point ?? undefined,
+    includeLocationInEmail: raw?.includeLocationInEmail ?? raw?.include_location_in_email ?? true,
     status: raw?.status ?? 'upcoming',
   };
 }
@@ -269,6 +271,8 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
           currentParticipants: 0,
           price: event.price,
           image: event.image ?? null,
+          meetingPoint: event.meetingPoint ?? null,
+          includeLocationInEmail: event.includeLocationInEmail !== false,
           tags: event.tags,
           status: 'upcoming',
         },
@@ -300,6 +304,10 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
           maxParticipants: updates.maxParticipants,
           price: updates.price,
           image: updates.image,
+          meetingPoint: updates.meetingPoint,
+          // `false` es un valor con sentido (ocultar la ubicación del email),
+          // por eso se manda explícito y no con `?? true`.
+          includeLocationInEmail: updates.includeLocationInEmail !== false,
           tags: updates.tags,
           status: updates.status,
         },

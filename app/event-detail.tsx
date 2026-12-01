@@ -120,7 +120,12 @@ export default function EventDetailScreen() {
           endTime: realEvent.endTime,
           duration: 120, // Default duration in minutes
           location: realEvent.location || 'Por definir',
-          coordinates: { latitude: 40.4168, longitude: -3.7038 },
+          meetingPoint: realEvent.meetingPoint || '',
+          coordinates:
+            Number.isFinite(Number(realEvent.latitude)) &&
+            Number.isFinite(Number(realEvent.longitude))
+              ? { latitude: Number(realEvent.latitude), longitude: Number(realEvent.longitude) }
+              : undefined,
           price: realEvent.price || 0,
           originalPrice: realEvent.price || 0,
           currency: 'EUR',
@@ -317,12 +322,29 @@ export default function EventDetailScreen() {
   };
 
   const handleViewLocation = () => {
+    const { coordinates } = event as any;
+    const hasCoords =
+      coordinates &&
+      Number.isFinite(Number(coordinates.latitude)) &&
+      Number.isFinite(Number(coordinates.longitude));
+
+    const mapUrl = hasCoords
+      ? `https://www.google.com/maps/search/?api=1&query=${coordinates.latitude},${coordinates.longitude}`
+      : `https://maps.google.com/?q=${encodeURIComponent(event.location || '')}`;
+
     Alert.alert(
       'Ver Ubicación',
       event.location,
       [
         { text: 'Cerrar', style: 'cancel' },
-        { text: 'Ver en Mapa', onPress: () => console.log('Opening map...') }
+        {
+          text: 'Ver en Mapa',
+          onPress: () => {
+            Linking.openURL(mapUrl).catch(() =>
+              Alert.alert('No se pudo abrir el mapa')
+            );
+          },
+        },
       ]
     );
   };
@@ -477,7 +499,14 @@ export default function EventDetailScreen() {
           onPress={handleViewLocation}
         >
           <MapPin size={20} color={Colors.primary} />
-          <Text style={styles.locationText}>{event.location}</Text>
+          <View style={styles.locationTextWrap}>
+            <Text style={styles.locationText}>{event.location}</Text>
+            {(event as any).meetingPoint ? (
+              <Text style={styles.meetingPointText}>
+                Punto de encuentro: {(event as any).meetingPoint}
+              </Text>
+            ) : null}
+          </View>
           <ArrowLeft size={16} color={Colors.textSecondary} style={{ transform: [{ rotate: '180deg' }] }} />
         </TouchableScale>
 
@@ -801,9 +830,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   locationText: {
-    flex: 1,
     fontSize: 14,
     color: Colors.text,
+  },
+  locationTextWrap: {
+    flex: 1,
+    gap: 4,
+  },
+  meetingPointText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontStyle: 'italic',
   },
   organizerSection: {
     flexDirection: 'row',
