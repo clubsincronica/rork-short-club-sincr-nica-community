@@ -12,6 +12,8 @@ import { useUser } from '@/hooks/user-store';
 import { useCalendar } from '@/hooks/calendar-store';
 import { useServices } from '@/hooks/services-store';
 import { useProducts } from '@/hooks/products-store';
+import { DateField } from '@/components/DateField';
+import { formatDateAR } from '@/utils/date';
 
 type ServiceType = 'service' | 'event' | 'product';
 
@@ -110,17 +112,8 @@ export default function AddServiceScreen() {
 
       console.log('✅ Add Service: Validation passed');
 
-      // Convert and normalize date format for consistent storage
-      let normalizedEventDate = formData.eventDate;
-      if (formData.eventDate && formData.eventDate.includes('/')) {
-        const parts = formData.eventDate.split('/');
-        if (parts.length === 3 && parts[0].length <= 2) {
-          // Convert DD/MM/YYYY to YYYY-MM-DD
-          const [day, month, year] = parts;
-          normalizedEventDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-          console.log('🔄 Add Service: Normalized priority item date:', formData.eventDate, '->', normalizedEventDate);
-        }
-      }
+      // La fecha llega ya normalizada desde el DateField (ISO `YYYY-MM-DD`):
+      // el calendario no deja escribir un formato ambiguo.
 
       // For events, add directly to calendar - Mi Tablero will automatically show them
       // For services, add to services store (future implementation)
@@ -133,16 +126,6 @@ export default function AddServiceScreen() {
         }
         
         console.log('📅 Add Service: Creating event for calendar...');
-        
-        // Convert date format if needed (DD/MM/YYYY -> YYYY-MM-DD)
-        let normalizedDate = formData.eventDate;
-        if (formData.eventDate.includes('/')) {
-          const parts = formData.eventDate.split('/');
-          if (parts.length === 3 && parts[0].length <= 2) {
-            const [day, month, year] = parts;
-            normalizedDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-          }
-        }
         
         const categoryMap: { [key: string]: string } = {
           'Talleres': 'yoga',
@@ -165,7 +148,7 @@ export default function AddServiceScreen() {
           title: formData.title.trim(),
           description: formData.description.trim(),
           category: categoryMap[formData.category] || 'meditation',
-          date: normalizedDate,
+          date: formData.eventDate,
           startTime: formData.eventTime,
           endTime: calculateEndTime(formData.eventTime, parseInt(formData.duration) || 60),
           location: formData.location || 'Por definir',
@@ -331,12 +314,10 @@ export default function AddServiceScreen() {
       {formData.type === 'event' && (
         <View style={styles.formRow}>
           <View style={[styles.formGroup, { flex: 1, marginRight: 8 }]}>
-            <Text style={styles.label}>Fecha del Evento *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="DD/MM/YYYY"
+            <DateField
+              label="Fecha del Evento *"
               value={formData.eventDate}
-              onChangeText={(value) => updateFormData('eventDate', value)}
+              onChange={(value) => updateFormData('eventDate', value)}
             />
           </View>
 
@@ -521,7 +502,7 @@ export default function AddServiceScreen() {
             <View style={styles.reviewDetailItem}>
               <Calendar size={16} color={Colors.textLight} />
               <Text style={styles.reviewDetailText}>
-                {formData.eventDate} {formData.eventTime && `a las ${formData.eventTime}`}
+                {formatDateAR(formData.eventDate)} {formData.eventTime && `a las ${formData.eventTime}`}
               </Text>
             </View>
           )}

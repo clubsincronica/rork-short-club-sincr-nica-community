@@ -7,6 +7,7 @@ import { useCalendar } from '@/hooks/calendar-store';
 import { useNotifications, Notification } from '@/hooks/notification-store';
 import { Colors } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
+import { formatDateAR } from '@/utils/date';
 
 import { router } from 'expo-router';
 
@@ -113,13 +114,8 @@ export default function ServicesScreen() {
     const date = reservation?.itemDate || reservation?.event?.date;
     const time = reservation?.itemTime || reservation?.event?.startTime;
     if (!date) return 'Fecha a confirmar';
-    const [y, m, d] = String(date).split('-').map(Number);
-    const parsed = y && m && d ? new Date(y, m - 1, d) : new Date(date);
-    if (Number.isNaN(parsed.getTime())) return 'Fecha a confirmar';
-    const label = parsed.toLocaleDateString('es-AR', {
-      day: 'numeric',
-      month: 'short',
-    });
+    const label = formatDateAR(date);
+    if (!label) return 'Fecha a confirmar';
     return time ? `${label} · ${time}` : label;
   };
 
@@ -379,7 +375,7 @@ export default function ServicesScreen() {
             <View key={event.id} style={styles.eventCard}>
               <View style={styles.eventTime}>
                 <Text style={styles.eventTimeText}>{event.startTime}</Text>
-                <Text style={styles.eventDateText}>{event.date}</Text>
+                <Text style={styles.eventDateText}>{formatDateAR(event.date)}</Text>
               </View>
               <View style={styles.eventContent}>
                 <Text style={styles.eventTitle}>{event.title}</Text>

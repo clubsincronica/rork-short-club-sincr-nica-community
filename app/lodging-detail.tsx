@@ -41,27 +41,14 @@ import {
   Bed,
   Bath,
   Home,
-  ChevronLeft,
-  ChevronRight,
 } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
 import { TouchableScale } from '@/components/TouchableScale';
+import { DatePickerModal } from '@/components/DatePickerModal';
+import { dateFromIso, formatDateAR, nightsBetween, toIsoDate } from '@/utils/date';
 
 const { width: screenWidth } = Dimensions.get('window');
-const WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const MONTHS = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-];
-
-/** `Date` → `YYYY-MM-DD` (el backend espera fechas sin hora). */
-function toIsoDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
 
 export default function LodgingDetailScreen() {
   const insets = useSafeAreaInsets();
@@ -75,8 +62,6 @@ export default function LodgingDetailScreen() {
   const [nights, setNights] = useState(3);
   const [showDateModal, setShowDateModal] = useState(false);
   const [showGuestsModal, setShowGuestsModal] = useState(false);
-  const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectingCheckIn, setSelectingCheckIn] = useState(true);
 
   // Get lodging from store by ID or Title (for deep linking)
   const lodgingId = params.lodgingId as string;
@@ -196,7 +181,6 @@ export default function LodgingDetailScreen() {
   };
 
   const handleDateSelection = () => {
-    setSelectingCheckIn(true);
     setShowDateModal(true);
   };
 
@@ -204,65 +188,14 @@ export default function LodgingDetailScreen() {
     setShowGuestsModal(true);
   };
 
-  // Generate calendar days for the month
-  const calendarDays = useMemo(() => {
-    const year = currentMonth.getFullYear();
-    const month = currentMonth.getMonth();
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
-    const startDate = new Date(firstDay);
-    startDate.setDate(startDate.getDate() - firstDay.getDay());
-
-    const days = [];
-    const current = new Date(startDate);
-
-    while (current <= lastDay || current.getDay() !== 0) {
-      days.push(new Date(current));
-      current.setDate(current.getDate() + 1);
-    }
-
-    return days;
-  }, [currentMonth]);
-
-  const handlePreviousMonth = () => {
-    setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1));
-  };
-
-  const handleNextMonth = () => {
-    setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1));
-  };
-
-  const handleDateSelect = (date: Date) => {
-    if (selectingCheckIn) {
-      setCheckInDate(date);
-      setCheckOutDate(null);
-      setSelectingCheckIn(false);
-    } else {
-      if (checkInDate && date > checkInDate) {
-        setCheckOutDate(date);
-        const diffTime = Math.abs(date.getTime() - checkInDate.getTime());
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        setNights(diffDays);
-      } else {
-        Alert.alert('Error', 'La fecha de salida debe ser posterior a la fecha de entrada');
-      }
-    }
-  };
-
-  const handleSaveDates = () => {
-    if (!checkInDate || !checkOutDate) {
-      Alert.alert('Error', 'Por favor selecciona ambas fechas');
-      return;
-    }
-    setShowDateModal(false);
-    Alert.alert('¡Fechas Seleccionadas!', `Has seleccionado ${nights} ${nights === 1 ? 'noche' : 'noches'}`);
-  };
-
-  const handleResetDates = () => {
-    setCheckInDate(null);
-    setCheckOutDate(null);
-    setSelectingCheckIn(true);
-    setNights(3);
+  /** El modal de fechas devuelve el rango en ISO. */
+  const handleDateRangeSelect = (startIso: string, endIso: string) => {
+    const start = dateFromIso(startIso);
+    const end = dateFromIso(endIso);
+    if (!start || !end) return;
+    setCheckInDate(start);
+    setCheckOutDate(end);
+    setNights(nightsBetween(startIso, endIso));
   };
 
   const handleSaveGuests = () => {
@@ -421,7 +354,7 @@ export default function LodgingDetailScreen() {
                 <Calendar size={16} color={Colors.primary} />
                 <Text style={styles.dateSelectorText}>
                   {checkInDate && checkOutDate
-                    ? `${checkInDate.getDate()} ${MONTHS[checkInDate.getMonth()].substring(0, 3).toLowerCase()} - ${checkOutDate.getDate()} ${MONTHS[checkOutDate.getMonth()].substring(0, 3).toLowerCase()}`
+                    ? `${formatDateAR(checkInDate)} - ${formatDateAR(checkOutDate)}`
                     : 'Seleccionar fechas'}
                 </Text>
               </TouchableScale>
@@ -497,123 +430,15 @@ export default function LodgingDetailScreen() {
       </ScrollView>
 
       {/* Date Selection Modal */}
-      <Modal
+      <DatePickerModal
         visible={showDateModal}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setShowDateModal(false)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setShowDateModal(false)}
-        >
-          <Pressable
-            style={[styles.modalContent, styles.calendarModalContent]}
-            onPress={(e) => e.stopPropagation()}
-          >
-            <Text style={styles.modalTitle}>Seleccionar Fechas de Estancia</Text>
-
-            {/* Date selection indicators */}
-            <View style={styles.dateSelectionIndicators}>
-              <View style={styles.dateIndicator}>
-                <Text style={styles.dateIndicatorLabel}>Check-in</Text>
-                <Text style={styles.dateIndicatorValue}>
-                  {checkInDate ? checkInDate.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : 'Seleccionar'}
-                </Text>
-              </View>
-              <View style={styles.nightsIndicator}>
-                <Text style={styles.nightsValue}>{nights}</Text>
-                <Text style={styles.nightsLabel}>{nights === 1 ? 'noche' : 'noches'}</Text>
-              </View>
-              <View style={styles.dateIndicator}>
-                <Text style={styles.dateIndicatorLabel}>Check-out</Text>
-                <Text style={styles.dateIndicatorValue}>
-                  {checkOutDate ? checkOutDate.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : 'Seleccionar'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Calendar navigation */}
-            <View style={styles.calendarHeader}>
-              <TouchableOpacity onPress={handlePreviousMonth}>
-                <ChevronLeft size={24} color={Colors.primary} />
-              </TouchableOpacity>
-              <Text style={styles.calendarMonth}>
-                {MONTHS[currentMonth.getMonth()]} {currentMonth.getFullYear()}
-              </Text>
-              <TouchableOpacity onPress={handleNextMonth}>
-                <ChevronRight size={24} color={Colors.primary} />
-              </TouchableOpacity>
-            </View>
-
-            {/* Weekday headers */}
-            <View style={styles.calendarWeekdays}>
-              {WEEKDAYS.map(day => (
-                <Text key={day} style={styles.calendarWeekday}>
-                  {day}
-                </Text>
-              ))}
-            </View>
-
-            {/* Calendar grid */}
-            <ScrollView style={styles.calendarScrollView}>
-              <View style={styles.calendarGrid}>
-                {calendarDays.map(day => {
-                  const isToday = day.toDateString() === new Date().toDateString();
-                  const isCheckIn = checkInDate && day.toDateString() === checkInDate.toDateString();
-                  const isCheckOut = checkOutDate && day.toDateString() === checkOutDate.toDateString();
-                  const isInRange = checkInDate && checkOutDate && day > checkInDate && day < checkOutDate;
-                  const isCurrentMonth = day.getMonth() === currentMonth.getMonth();
-                  const isPast = day < new Date() && !isToday;
-
-                  return (
-                    <TouchableOpacity
-                      key={day.toISOString()}
-                      style={[
-                        styles.calendarDay,
-                        isToday && styles.calendarDayToday,
-                        (isCheckIn || isCheckOut) && styles.calendarDaySelected,
-                        isInRange && styles.calendarDayInRange,
-                        !isCurrentMonth && styles.calendarDayOtherMonth,
-                        isPast && styles.calendarDayPast,
-                      ]}
-                      onPress={() => !isPast && handleDateSelect(day)}
-                      disabled={isPast}
-                    >
-                      <Text
-                        style={[
-                          styles.calendarDayText,
-                          isToday && styles.calendarDayTextToday,
-                          (isCheckIn || isCheckOut) && styles.calendarDayTextSelected,
-                          !isCurrentMonth && styles.calendarDayTextOtherMonth,
-                        ]}
-                      >
-                        {day.getDate()}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </ScrollView>
-
-            <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={styles.modalCancelButton}
-                onPress={handleResetDates}
-              >
-                <Text style={styles.modalCancelText}>Reiniciar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalSaveButton}
-                onPress={handleSaveDates}
-                disabled={!checkInDate || !checkOutDate}
-              >
-                <Text style={styles.modalSaveText}>Confirmar</Text>
-              </TouchableOpacity>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        onClose={() => setShowDateModal(false)}
+        mode="range"
+        startDate={checkInDate ? toIsoDate(checkInDate) : null}
+        endDate={checkOutDate ? toIsoDate(checkOutDate) : null}
+        title="Seleccionar Fechas de Estancia"
+        onSelectRange={handleDateRangeSelect}
+      />
 
       {/* Guests Selection Modal */}
       <Modal
@@ -1204,130 +1029,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     textAlign: 'center',
     marginBottom: 10,
-  },
-  calendarModalContent: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    maxHeight: '85%',
-    minHeight: 500,
-    width: '100%',
-  },
-  dateSelectionIndicators: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    marginBottom: 20,
-    paddingHorizontal: 10,
-  },
-  dateIndicator: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  dateIndicatorLabel: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginBottom: 4,
-  },
-  dateIndicatorValue: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  nightsIndicator: {
-    alignItems: 'center',
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    backgroundColor: Colors.primary + '15',
-    borderRadius: 8,
-  },
-  nightsValue: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  nightsLabel: {
-    fontSize: 10,
-    color: Colors.primary,
-    marginTop: 2,
-  },
-  calendarHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    paddingHorizontal: 8,
-  },
-  calendarMonth: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Colors.text,
-    flex: 1,
-    textAlign: 'center',
-  },
-  calendarWeekdays: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-    paddingHorizontal: 4,
-  },
-  calendarWeekday: {
-    width: '14.28%',
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  calendarScrollView: {
-    flexGrow: 0,
-  },
-  calendarGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 4,
-  },
-  calendarDay: {
-    width: '14.28%',
-    aspectRatio: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    paddingVertical: 8,
-  },
-  calendarDayToday: {
-    borderWidth: 2,
-    borderColor: Colors.primary,
-    borderRadius: 8,
-  },
-  calendarDaySelected: {
-    backgroundColor: Colors.primary,
-    borderRadius: 8,
-  },
-  calendarDayInRange: {
-    backgroundColor: Colors.primary + '20',
-  },
-  calendarDayPast: {
-    opacity: 0.3,
-  },
-  calendarDayOtherMonth: {
-    opacity: 0.3,
-  },
-  calendarDayText: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: Colors.text,
-  },
-  calendarDayTextSelected: {
-    color: Colors.white,
-    fontWeight: '700',
-  },
-  calendarDayTextToday: {
-    color: Colors.primary,
-    fontWeight: '700',
-  },
-  calendarDayTextOtherMonth: {
-    color: Colors.textSecondary,
   },
   modalSaveButtonDisabled: {
     backgroundColor: Colors.border,

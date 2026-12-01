@@ -31,6 +31,7 @@ import {
   User
 } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
+import { formatDateAR } from '@/utils/date';
 import { useCalendar } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
 import { AttendanceManager } from '@/utils/ticketGenerator';
@@ -186,7 +187,7 @@ export function HostAttendanceDashboard({ visible, onClose }: HostAttendanceDash
               <Text style={styles.eventTitle}>{item.event.title}</Text>
               <View style={styles.eventMeta}>
                 <Calendar size={14} color={Colors.textSecondary} />
-                <Text style={styles.eventDate}>{item.event.date}</Text>
+                <Text style={styles.eventDate}>{formatDateAR(item.event.date)}</Text>
                 <Clock size={14} color={Colors.textSecondary} />
                 <Text style={styles.eventTime}>{item.event.startTime}</Text>
               </View>
@@ -407,7 +408,7 @@ export function HostAttendanceDashboard({ visible, onClose }: HostAttendanceDash
                 <View style={styles.detailsHeaderContent}>
                   <Text style={styles.detailsTitle}>{selectedEvent.event.title}</Text>
                   <Text style={styles.detailsSubtitle}>
-                    {selectedEvent.event.date} • {selectedEvent.event.startTime}
+                    {formatDateAR(selectedEvent.event.date)} • {selectedEvent.event.startTime}
                   </Text>
                 </View>
               </LinearGradient>

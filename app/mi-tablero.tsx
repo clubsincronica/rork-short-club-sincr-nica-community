@@ -23,6 +23,7 @@ import { useServices } from '@/hooks/services-store';
 import { useProducts } from '@/hooks/products-store';
 import { useLodging } from '@/hooks/lodging-store';
 import { Colors, Gradients } from '@/constants/colors';
+import { formatDateAR } from '@/utils/date';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { ConstellationBackground } from '@/components/ConstellationBackground';
@@ -398,7 +399,7 @@ export default function MiTableroScreen() {
         details += `\n📍 Ubicación: ${metadata.location}`;
       }
       if (metadata.date && metadata.startTime) {
-        details += `\n📅 Fecha: ${metadata.date} a las ${metadata.startTime}`;
+        details += `\n📅 Fecha: ${formatDateAR(metadata.date)} a las ${metadata.startTime}`;
       }
       if (metadata.maxParticipants) {
         details += `\n👥 Max participantes: ${metadata.maxParticipants}`;

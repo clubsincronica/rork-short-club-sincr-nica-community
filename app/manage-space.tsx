@@ -10,6 +10,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCoWork } from '@/hooks/cowork-store';
 import { useUser } from '@/hooks/user-store';
 import { Colors } from '@/constants/colors';
+import { formatDateAR } from '@/utils/date';
 import { ConstellationBackground } from '@/components/ConstellationBackground';
 import { TouchableScale } from '@/components/TouchableScale';
 import {
@@ -507,7 +508,7 @@ function BookingsTab({ bookings, space }: { bookings: SpaceBooking[]; space: CoW
               <View style={[bookingStyles.colorBar, { backgroundColor: sub?.color || Colors.primary }]} />
               <View style={{ flex: 1, paddingLeft: 10 }}>
                 <Text style={bookingStyles.subName} numberOfLines={1}>{sub?.title || 'Sub-espacio'}</Text>
-                <Text style={bookingStyles.date}>{b.date} · {b.startTime} – {b.endTime}</Text>
+                <Text style={bookingStyles.date}>{formatDateAR(b.date)} · {b.startTime} – {b.endTime}</Text>
                 <View style={bookingStyles.row}>
                   <Text style={bookingStyles.price}>${b.totalPrice.toLocaleString()}</Text>
                   <View style={[bookingStyles.badge, { backgroundColor: b.status === 'confirmed' ? Colors.success + '20' : Colors.border }]}>

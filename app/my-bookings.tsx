@@ -11,6 +11,7 @@ import { useCoWork } from '@/hooks/cowork-store';
 import { useUser } from '@/hooks/user-store';
 import { useNotifications } from '@/hooks/notification-store';
 import { Colors } from '@/constants/colors';
+import { formatDateWeekdayAR } from '@/utils/date';
 import { ConstellationBackground } from '@/components/ConstellationBackground';
 import { TouchableScale } from '@/components/TouchableScale';
 import { AccessibleText } from '@/components/AccessibleText';
@@ -47,13 +48,7 @@ const todayStr = () => {
 };
 
 const formatDate = (iso: string) => {
-  if (!iso) return '';
-  const parts = iso.split('-');
-  if (parts.length !== 3) return iso;
-  const [y, m, d] = parts.map(Number);
-  const dt = new Date(y, (m || 1) - 1, d || 1);
-  if (isNaN(dt.getTime())) return iso;
-  return dt.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDateWeekdayAR(iso);
 };
 
 const formatPrice = (n: number) =>

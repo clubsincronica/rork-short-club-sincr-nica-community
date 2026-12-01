@@ -33,6 +33,7 @@ import {
 import { useUser } from '@/hooks/user-store';
 import { useCalendar } from '@/hooks/calendar-store';
 import { Colors, Gradients } from '@/constants/colors';
+import { formatDateAR } from '@/utils/date';
 import { useAppSettings } from '@/hooks/app-settings-store';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -467,11 +468,7 @@ export default function ProfileScreen() {
                   <View style={styles.activityDate}>
                     <Clock size={12} color={Colors.textLight} />
                     <Text style={styles.activityDateText}>
-                      {new Date(activity.date).toLocaleDateString('es-ES', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric'
-                      })}
+                      {formatDateAR(activity.date)}
                     </Text>
                   </View>
                 </View>

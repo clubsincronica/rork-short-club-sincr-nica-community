@@ -33,6 +33,8 @@ import { useCalendar } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
 import { Colors } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
+import { DateField } from '@/components/DateField';
+import { formatDateAR } from '@/utils/date';
 import { canManageEvents } from '@/constants/club';
 import { CalendarEvent, ServiceCategory } from '@/types/user';
 
@@ -433,17 +435,16 @@ export default function AddEventScreen() {
       </View>
 
       <View style={styles.inputGroup}>
-        <Text style={styles.inputLabel}>Fecha *</Text>
-        <TextInput
-          style={[styles.input, errors.date && styles.inputError]}
+        <DateField
+          label="Fecha *"
           value={eventForm.date}
-          onChangeText={(text) => {
-            setEventForm({ ...eventForm, date: text });
+          onChange={(iso) => {
+            setEventForm({ ...eventForm, date: iso });
             if (errors.date) setErrors({ ...errors, date: '' });
           }}
-          placeholder="YYYY-MM-DD"
+          error={errors.date}
+          helper="Tocá el campo y elegí el día en el calendario."
         />
-        {errors.date && <Text style={styles.errorText}>{errors.date}</Text>}
       </View>
 
       <View style={styles.inputRow}>
@@ -675,7 +676,7 @@ export default function AddEventScreen() {
         <View style={styles.reviewDetails}>
           <View style={styles.reviewDetail}>
             <CalendarIcon size={16} color={Colors.text} />
-            <Text style={styles.reviewDetailText}>{eventForm.date}</Text>
+            <Text style={styles.reviewDetailText}>{formatDateAR(eventForm.date)}</Text>
           </View>
           <View style={styles.reviewDetail}>
             <Clock size={16} color={Colors.text} />

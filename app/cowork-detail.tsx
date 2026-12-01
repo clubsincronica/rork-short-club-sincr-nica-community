@@ -16,6 +16,7 @@ import { TouchableScale } from '@/components/TouchableScale';
 import { SkeletonCard } from '@/components/SkeletonLoader';
 import { SlotGrid, suggestNextSlot } from '@/components/SlotGrid';
 import { ApiError, apiFetch } from '@/utils/apiClient';
+import { formatDateAR } from '@/utils/date';
 import {
   ArrowLeft, MapPin, Star, Users, Clock, Calendar, CheckCircle,
   CreditCard, Lock, AlertCircle, Building, Info,
@@ -528,8 +529,8 @@ function CoWorkDetailInner() {
 
   const dateRangeLabel = bookingDraft
     ? bookingDraft.date === bookingDraft.endDate
-      ? bookingDraft.date
-      : `${bookingDraft.date} → ${bookingDraft.endDate}`
+      ? formatDateAR(bookingDraft.date)
+      : `${formatDateAR(bookingDraft.date)} → ${formatDateAR(bookingDraft.endDate)}`
     : '';
 
   // ── Loading skeleton ──────────────────────────────────────────────────────
@@ -600,8 +601,8 @@ function CoWorkDetailInner() {
           </Text>
           <Text style={styles.confirmSub}>
             {isInstant
-              ? `Tu reserva en ${done.subspaceTitle} está confirmada para el ${done.date} con el pago ya realizado.`
-              : `Tu solicitud en ${done.subspaceTitle} para el ${done.date} fue enviada.`}
+              ? `Tu reserva en ${done.subspaceTitle} está confirmada para el ${formatDateAR(done.date)} con el pago ya realizado.`
+              : `Tu solicitud en ${done.subspaceTitle} para el ${formatDateAR(done.date)} fue enviada.`}
           </Text>
           {!isInstant && (
             <View style={styles.requestNote}>
@@ -801,8 +802,8 @@ function CoWorkDetailInner() {
                   <View style={styles.selectedDateBadge}>
                     <Clock size={14} color={Colors.primary} />
                     <Text style={styles.selectedDateText}>
-                      Inicio {bookingDraft.date} · {bookingDraft.quantity}{' '}
-                      {BILLING_LABELS[selectedBilling].plural} hasta {bookingDraft.endDate}
+                      Inicio {formatDateAR(bookingDraft.date)} · {bookingDraft.quantity}{' '}
+                      {BILLING_LABELS[selectedBilling].plural} hasta {formatDateAR(bookingDraft.endDate)}
                     </Text>
                   </View>
                 )}

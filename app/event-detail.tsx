@@ -35,6 +35,7 @@ import {
 } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
+import { formatDateFullAR } from '@/utils/date';
 import { TouchableScale } from '@/components/TouchableScale';
 import { useCalendar } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
@@ -349,17 +350,7 @@ export default function EventDetailScreen() {
   };
 
   const formatDate = (dateString: string) => {
-    if (!dateString) return '';
-    // 'YYYY-MM-DD' se parsea como UTC en JS y en Argentina (UTC-3) corren un
-    // día para atrás. Parseamos manual para que muestre el día real.
-    const [y, m, d] = dateString.split('-').map(Number);
-    const date = y && m && d ? new Date(y, m - 1, d) : new Date(dateString);
-    return date.toLocaleDateString('es-ES', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
+    return formatDateFullAR(dateString);
   };
 
   if (loading || eventsLoading) {

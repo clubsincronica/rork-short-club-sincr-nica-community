@@ -41,6 +41,8 @@ import { useCalendar, useEventsForDate } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
 import { Colors, Gradients } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
+import { formatDateAR } from '@/utils/date';
+import { DateField } from '@/components/DateField';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CalendarEvent, ServiceCategory } from '@/types/user';
 import { router } from 'expo-router';
@@ -613,7 +615,7 @@ export default function CalendarScreen() {
                     <View style={styles.reservationDetails}>
                       {reservation.itemDate ? (
                         <Text style={styles.reservationDetail}>
-                          <CalendarIcon size={12} color={Colors.textLight} /> {reservation.itemDate}
+                          <CalendarIcon size={12} color={Colors.textLight} /> {formatDateAR(reservation.itemDate)}
                         </Text>
                       ) : null}
                       {reservation.itemTime ? (
@@ -810,12 +812,10 @@ export default function CalendarScreen() {
 
               <View style={styles.inputRow}>
                 <View style={[styles.inputGroup, styles.inputGroupHalf]}>
-                  <Text style={styles.inputLabel}>Fecha *</Text>
-                  <TextInput
-                    style={styles.input}
+                  <DateField
+                    label="Fecha *"
                     value={eventForm.date}
-                    onChangeText={(text) => setEventForm({ ...eventForm, date: text })}
-                    placeholder="YYYY-MM-DD"
+                    onChange={(text) => setEventForm({ ...eventForm, date: text })}
                   />
                 </View>
                 <View style={[styles.inputGroup, styles.inputGroupHalf]}>
@@ -929,7 +929,7 @@ export default function CalendarScreen() {
                   <View style={styles.cartItemInfo}>
                     <Text style={styles.cartItemTitle}>{item.event.title}</Text>
                     <Text style={styles.cartItemDetails}>
-                      {item.event.date} • {item.event.startTime}
+                      {formatDateAR(item.event.date)} • {item.event.startTime}
                     </Text>
                     <Text style={styles.cartItemPrice}>
                       {item.numberOfSpots} plaza(s) × {formatPrice(item.event.price)} = {formatPrice(item.price)}

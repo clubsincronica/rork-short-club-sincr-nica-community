@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import { X, Calendar, Clock, Users, Check } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
+import { formatDateLongAR, arToIso, dateFromIso, toIsoDate } from '@/utils/date';
 import { router } from 'expo-router';
 
 interface ServiceReservationModalProps {
@@ -78,17 +79,8 @@ export function ServiceReservationModal({
     
     // Helper to parse DD/MM/YYYY or YYYY-MM-DD
     const parseDate = (d: string) => {
-      try {
-        if (!d) return new Date();
-        if (d.includes('/')) {
-          const [day, month, year] = d.split('/');
-          return new Date(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`);
-        }
-        const parsed = new Date(d);
-        return isNaN(parsed.getTime()) ? new Date() : parsed;
-      } catch (e) {
-        return new Date();
-      }
+      const parsed = dateFromIso(arToIso(d));
+      return parsed ?? new Date();
     };
 
     const serviceStart = service.startDate ? parseDate(service.startDate) : new Date();
@@ -123,7 +115,7 @@ export function ServiceReservationModal({
 
         if (slots.length > 0) {
           dates.push({
-            date: d.toISOString().split('T')[0],
+            date: toIsoDate(d),
             dayName: DAYS_OF_WEEK[dayOfWeek],
             slots
           });
@@ -170,11 +162,9 @@ export function ServiceReservationModal({
   };
 
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('es-ES', {
-      day: 'numeric',
-      month: 'long'
-    });
+    // `YYYY-MM-DD` se parsea como UTC: en Argentina (UTC-3) el día correría
+    // para atrás. `formatDateAR` parte el string y no suffer ese corrimiento.
+    return formatDateLongAR(dateString);
   };
 
   if (!service) return null;

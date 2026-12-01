@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getApiBaseUrl } from '@/utils/api-config';
+import { dateFromIso, toIsoDate } from '@/utils/date';
 import { useUser } from '@/hooks/user-store';
 
 export interface ServiceSchedule {
@@ -232,16 +233,18 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
   const generateDatesBetween = (startDateStr: string, endDateStr: string): Date[] => {
     try {
       const dates: Date[] = [];
-      const start = new Date(startDateStr);
-      const end = new Date(endDateStr);
-      
-      if (isNaN(start.getTime()) || isNaN(end.getTime())) return [];
-      
+      // `new Date('YYYY-MM-DD')` se parsea como UTC midnight: en Argentina
+      // (UTC-3) el día correría para atrás. Parseamos la fecha local.
+      const start = dateFromIso(startDateStr);
+      const end = dateFromIso(endDateStr);
+
+      if (!start || !end) return [];
+
       const current = new Date(start);
       // Safety cap: max 90 days to prevent infinite loops or memory issues
       const maxDays = 90;
       let dayCount = 0;
-      
+
       while (current <= end && dayCount < maxDays) {
         dates.push(new Date(current));
         current.setDate(current.getDate() + 1);
@@ -268,7 +271,7 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
       
       daySchedules.forEach((schedule: ServiceSchedule) => {
         if (!schedule.startTime) return;
-        const eventDate = date.toISOString().split('T')[0]; // YYYY-MM-DD format
+        const eventDate = toIsoDate(date); // YYYY-MM-DD format
         
         events.push({
           id: `service-slot-${service.id}-${eventDate}-${schedule.startTime}`,

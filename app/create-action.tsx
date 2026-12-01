@@ -41,6 +41,8 @@ import { useServices } from '@/hooks/services-store';
 import { useProducts } from '@/hooks/products-store';
 import { useLodging } from '@/hooks/lodging-store';
 import { Colors, Gradients } from '@/constants/colors';
+import { DateField } from '@/components/DateField';
+import { arToIso, formatDateAR, isValidDate } from '@/utils/date';
 
 type ActionType = 'event' | 'service' | 'product' | 'lodging';
 
@@ -238,23 +240,17 @@ export default function CreateActionScreen() {
     }
   };
 
-  // Helper function to convert date to DD/MM/AAAA format for display
-  const formatDateForDisplay = (dateStr: string): string => {
+  /**
+   * Normaliza una fecha al formato ISO (`YYYY-MM-DD`) que maneja el estado.
+   *
+   * Antes el estado guardaba `DD/MM/AAAA` y se convertía a mano al guardar,
+   * lo que dejaba sin normalizar las fechas de servicio (que el store
+   * espera en ISO). Ahora el estado es siempre ISO y la persona ve
+   * `DD/MM/AAAA` en pantalla (ver `formatDateAR`).
+   */
+  const toIsoState = (dateStr: string): string => {
     if (!dateStr) return '';
-
-    // If already in DD/MM/YYYY or DD/MM/AAAA format, return as is
-    if (dateStr.match(/^\d{2}\/\d{2}\/\d{4}$/)) {
-      return dateStr;
-    }
-
-    // If in YYYY-MM-DD format, convert to DD/MM/YYYY
-    if (dateStr.match(/^\d{4}-\d{2}-\d{2}$/)) {
-      const [year, month, day] = dateStr.split('-');
-      return `${day}/${month}/${year}`;
-    }
-
-    // Return as is if format unknown
-    return dateStr;
+    return arToIso(dateStr) ?? '';
   };
 
   // Load existing data when in edit mode
@@ -305,17 +301,17 @@ export default function CreateActionScreen() {
           permissions: existingItem.permissions || [],
           // Event-specific - handle different field naming conventions
           isRecurring: existingItem.isRecurring || (existingItem.recurring !== undefined) || false,
-          recurringStartDate: formatDateForDisplay(existingItem.recurringStartDate || existingItem.recurring?.startDate || ''),
-          recurringEndDate: formatDateForDisplay(existingItem.recurringEndDate || existingItem.recurring?.endDate || ''),
-          eventDate: formatDateForDisplay(existingItem.date || existingItem.eventDate || ''),
+          recurringStartDate: toIsoState(existingItem.recurringStartDate || existingItem.recurring?.startDate || ''),
+          recurringEndDate: toIsoState(existingItem.recurringEndDate || existingItem.recurring?.endDate || ''),
+          eventDate: toIsoState(existingItem.date || existingItem.eventDate || ''),
           eventTime: existingItem.startTime || existingItem.time || existingItem.eventTime || '',
           eventEndTime: existingItem.endTime || '',
           // Service-specific
           duration: existingItem.duration?.toString() || '60',
           // Service calendar integration
           hasSchedule: existingItem.isScheduled || existingItem.hasSchedule || false,
-          startDate: formatDateForDisplay(existingItem.startDate || ''),
-          endDate: formatDateForDisplay(existingItem.endDate || ''),
+          startDate: toIsoState(existingItem.startDate || ''),
+          endDate: toIsoState(existingItem.endDate || ''),
           selectedDays: existingItem.schedule?.daysOfWeek || existingItem.selectedDays || [],
           timeSlots: existingItem.schedule?.timeSlots || existingItem.timeSlots || [],
           // Lodging-specific
@@ -362,11 +358,11 @@ export default function CreateActionScreen() {
           if (actionData.isRecurring) {
             // Validation for recurring events
             if (!actionData.recurringStartDate) {
-              Alert.alert('Error', 'La fecha de inicio es requerida (formato: DD/MM/AAAA)');
+              Alert.alert('Error', 'La fecha de inicio es requerida');
               return false;
             }
             if (!actionData.recurringEndDate) {
-              Alert.alert('Error', 'La fecha de fin es requerida (formato: DD/MM/AAAA)');
+              Alert.alert('Error', 'La fecha de fin es requerida');
               return false;
             }
             if (actionData.selectedDays.length === 0) {
@@ -384,7 +380,7 @@ export default function CreateActionScreen() {
           } else {
             // Validation for one-time events
             if (!actionData.eventDate) {
-              Alert.alert('Error', 'La fecha del evento es requerida (formato: DD/MM/AAAA)');
+              Alert.alert('Error', 'La fecha del evento es requerida');
               return false;
             }
             if (!actionData.eventTime) {
@@ -449,17 +445,16 @@ export default function CreateActionScreen() {
       console.log('🚀 Create Action: Submitting:', actionData);
 
       if (actionData.type === 'event') {
-        const dateRegex = /^\d{2}\/\d{2}\/\d{4}$/;
         const timeRegex = /^\d{2}:\d{2}$/;
 
         if (actionData.isRecurring) {
           // Validate recurring event dates
-          if (!dateRegex.test(actionData.recurringStartDate)) {
-            Alert.alert('Error', 'Formato de fecha de inicio incorrecto. Use DD/MM/AAAA');
+          if (!isValidDate(actionData.recurringStartDate)) {
+            Alert.alert('Error', 'Elegí una fecha de inicio válida en el calendario');
             return;
           }
-          if (!dateRegex.test(actionData.recurringEndDate)) {
-            Alert.alert('Error', 'Formato de fecha de fin incorrecto. Use DD/MM/AAAA');
+          if (!isValidDate(actionData.recurringEndDate)) {
+            Alert.alert('Error', 'Elegí una fecha de fin válida en el calendario');
             return;
           }
           if (!timeRegex.test(actionData.eventTime)) {
@@ -472,8 +467,8 @@ export default function CreateActionScreen() {
           }
         } else {
           // Validate one-time event date and time
-          if (!dateRegex.test(actionData.eventDate)) {
-            Alert.alert('Error', 'Formato de fecha incorrecto. Use DD/MM/AAAA');
+          if (!isValidDate(actionData.eventDate)) {
+            Alert.alert('Error', 'Elegí una fecha válida en el calendario');
             return;
           }
           if (!timeRegex.test(actionData.eventTime)) {
@@ -482,16 +477,11 @@ export default function CreateActionScreen() {
           }
         }
 
-        // Convert date format DD/MM/YYYY -> YYYY-MM-DD
+        // La fecha ya está en ISO: el calendario no deja escribir un formato
+        // ambiguo, así que no hace falta convertir nada.
         const normalizedDate = actionData.isRecurring
-          ? (() => {
-            const [day, month, year] = actionData.recurringStartDate.split('/');
-            return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-          })()
-          : (() => {
-            const [day, month, year] = actionData.eventDate.split('/');
-            return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-          })();
+          ? actionData.recurringStartDate
+          : actionData.eventDate;
 
         // Map category
         const categoryMap: { [key: string]: string } = {
@@ -648,7 +638,7 @@ export default function CreateActionScreen() {
         }
 
         const scheduleMessage = actionData.hasSchedule
-          ? `\n\n🗓️ Horarios configurados:\n• Días: ${actionData.selectedDays.join(', ')}\n• Horarios: ${actionData.timeSlots.join(', ')}\n• Período: ${actionData.startDate} - ${actionData.endDate}`
+          ? `\n\n🗓️ Horarios configurados:\n• Días: ${actionData.selectedDays.join(', ')}\n• Horarios: ${actionData.timeSlots.join(', ')}\n• Período: ${formatDateAR(actionData.startDate)} - ${formatDateAR(actionData.endDate)}`
           : '';
 
         Alert.alert(
@@ -998,32 +988,20 @@ export default function CreateActionScreen() {
             <>
               <View style={styles.formRow}>
                 <View style={styles.formGroupHalf}>
-                  <Text style={styles.label}>Fecha de inicio <Text style={styles.required}>*</Text></Text>
-                  <View style={styles.inputWithIcon}>
-                    <CalendarIcon size={20} color={Colors.textLight} />
-                    <TextInput
-                      style={styles.inputWithPadding}
-                      placeholder="DD/MM/AAAA"
-                      value={actionData.recurringStartDate}
-                      onChangeText={(text) => updateData('recurringStartDate', text)}
-                      maxLength={10}
-                    />
-                  </View>
-                  <Text style={styles.inputHelper}>Ejemplo: 01/01/2026</Text>
+                  <DateField
+                    label="Fecha de inicio *"
+                    value={actionData.recurringStartDate}
+                    onChange={(text) => updateData('recurringStartDate', text)}
+                    helper="Tocá y elegí el día en el calendario."
+                  />
                 </View>
                 <View style={styles.formGroupHalf}>
-                  <Text style={styles.label}>Fecha de fin <Text style={styles.required}>*</Text></Text>
-                  <View style={styles.inputWithIcon}>
-                    <CalendarIcon size={20} color={Colors.textLight} />
-                    <TextInput
-                      style={styles.inputWithPadding}
-                      placeholder="DD/MM/AAAA"
-                      value={actionData.recurringEndDate}
-                      onChangeText={(text) => updateData('recurringEndDate', text)}
-                      maxLength={10}
-                    />
-                  </View>
-                  <Text style={styles.inputHelper}>Ejemplo: 31/12/2026</Text>
+                  <DateField
+                    label="Fecha de fin *"
+                    value={actionData.recurringEndDate}
+                    onChange={(text) => updateData('recurringEndDate', text)}
+                    helper="Tocá y elegí el día en el calendario."
+                  />
                 </View>
               </View>
 
@@ -1090,18 +1068,12 @@ export default function CreateActionScreen() {
           ) : (
             <View style={styles.formRow}>
               <View style={styles.formGroupHalf}>
-                <Text style={styles.label}>Fecha <Text style={styles.required}>*</Text></Text>
-                <View style={styles.inputWithIcon}>
-                  <CalendarIcon size={20} color={Colors.textLight} />
-                  <TextInput
-                    style={styles.inputWithPadding}
-                    placeholder="DD/MM/AAAA"
-                    value={actionData.eventDate}
-                    onChangeText={(text) => updateData('eventDate', text)}
-                    maxLength={10}
-                  />
-                </View>
-                <Text style={styles.inputHelper}>Ejemplo: 15/01/2026</Text>
+                <DateField
+                  label="Fecha *"
+                  value={actionData.eventDate}
+                  onChange={(text) => updateData('eventDate', text)}
+                  helper="Tocá y elegí el día en el calendario."
+                />
               </View>
               <View style={styles.formGroupHalf}>
                 <Text style={styles.label}>Hora <Text style={styles.required}>*</Text></Text>
@@ -1168,32 +1140,20 @@ export default function CreateActionScreen() {
               {/* Date Range with text inputs */}
               <View style={styles.formRow}>
                 <View style={styles.formGroupHalf}>
-                  <Text style={styles.label}>Fecha inicio <Text style={styles.required}>*</Text></Text>
-                  <View style={styles.inputWithIcon}>
-                    <CalendarIcon size={20} color={Colors.textLight} />
-                    <TextInput
-                      style={styles.inputWithPadding}
-                      placeholder="DD/MM/AAAA"
-                      value={actionData.startDate}
-                      onChangeText={(text) => updateData('startDate', text)}
-                      maxLength={10}
-                    />
-                  </View>
-                  <Text style={styles.inputHelper}>Ejemplo: 01/03/2026</Text>
+                  <DateField
+                    label="Fecha inicio *"
+                    value={actionData.startDate}
+                    onChange={(text) => updateData('startDate', text)}
+                    helper="Tocá y elegí el día en el calendario."
+                  />
                 </View>
                 <View style={styles.formGroupHalf}>
-                  <Text style={styles.label}>Fecha fin <Text style={styles.required}>*</Text></Text>
-                  <View style={styles.inputWithIcon}>
-                    <CalendarIcon size={20} color={Colors.textLight} />
-                    <TextInput
-                      style={styles.inputWithPadding}
-                      placeholder="DD/MM/AAAA"
-                      value={actionData.endDate}
-                      onChangeText={(text) => updateData('endDate', text)}
-                      maxLength={10}
-                    />
-                  </View>
-                  <Text style={styles.inputHelper}>Ejemplo: 01/12/2026</Text>
+                  <DateField
+                    label="Fecha fin *"
+                    value={actionData.endDate}
+                    onChange={(text) => updateData('endDate', text)}
+                    helper="Tocá y elegí el día en el calendario."
+                  />
                 </View>
               </View>
               {/* Days Selection */}
@@ -1520,7 +1480,7 @@ export default function CreateActionScreen() {
                     <View style={styles.reviewDetailRow}>
                       <CalendarIcon size={16} color={Colors.textLight} />
                       <Text style={styles.reviewDetailText}>
-                        Evento recurrente: {actionData.recurringStartDate} - {actionData.recurringEndDate}
+                        Evento recurrente: {formatDateAR(actionData.recurringStartDate)} - {formatDateAR(actionData.recurringEndDate)}
                       </Text>
                     </View>
                     <View style={styles.reviewDetailRow}>
@@ -1554,7 +1514,7 @@ export default function CreateActionScreen() {
                     <View style={styles.reviewDetailRow}>
                       <CalendarIcon size={16} color={Colors.textLight} />
                       <Text style={styles.reviewDetailText}>
-                        {actionData.eventDate} a las {actionData.eventTime}
+                        {formatDateAR(actionData.eventDate)} a las {actionData.eventTime}
                       </Text>
                     </View>
                   )

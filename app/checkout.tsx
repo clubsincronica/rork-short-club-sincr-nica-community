@@ -14,6 +14,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Colors } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
 import { apiRequest } from '@/utils/api';
+import { formatDateAR, nightsBetween as nightsBetweenIso } from '@/utils/date';
 import { useCalendar } from '@/hooks/calendar-store';
 import { useProducts } from '@/hooks/products-store';
 import { useUser } from '@/hooks/user-store';
@@ -104,22 +105,12 @@ const TYPE_META: Record<
 
 /** Noches entre dos fechas `YYYY-MM-DD`. */
 function nightsBetween(checkIn?: string, checkOut?: string): number {
-  if (!checkIn || !checkOut) return 0;
-  const start = new Date(`${checkIn}T00:00:00Z`).getTime();
-  const end = new Date(`${checkOut}T00:00:00Z`).getTime();
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
-  return Math.max(0, Math.round((end - start) / (1000 * 60 * 60 * 24)));
+  return nightsBetweenIso(checkIn, checkOut);
 }
 
+/** Fecha en formato argentino (`DD/MM/AAAA`). */
 function formatDate(value?: string): string {
-  if (!value) return '';
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('es-AR', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
+  return formatDateAR(value);
 }
 
 export default function CheckoutScreen() {
