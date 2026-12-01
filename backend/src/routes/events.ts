@@ -82,6 +82,25 @@ router.get('/provider/:userId', async (req, res) => {
     }
 });
 
+// Get event by ID
+// Lo usa el checkout unificado para resolver el ítem antes de comprar.
+router.get('/:id', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id);
+        if (!Number.isInteger(id) || id < 1) {
+            return res.status(400).json({ error: 'Invalid event id' });
+        }
+
+        const event = await eventQueries.getEventById(id);
+        if (!event) return res.status(404).json({ error: 'Event not found' });
+
+        res.json(event);
+    } catch (error) {
+        console.error('Error fetching event:', error);
+        res.status(500).json({ error: 'Failed to fetch event' });
+    }
+});
+
 // Get event image (stored as a data-URI in the `image` column)
 // The list endpoint returns a public URL pointing here, so that
 // `GET /api/events` stays light even when every event has a photo.

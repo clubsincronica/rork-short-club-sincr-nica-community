@@ -192,15 +192,37 @@ export const validateMessagePagination: ValidationChain[] = [
 
 /**
  * Create reservation validation
+ *
+ * Checkout unificado: la reserva puede ser de un evento, un servicio, un
+ * producto o un alojamiento (exactamente uno de esos cuatro).
+ *
+ * `providerId` es opcional: el proveedor sale del dueño real del ítem (la
+ * base manda). Si viene, se valida contra ese dueño.
  */
 export const validateCreateReservation: ValidationChain[] = [
   body('eventId').optional({ nullable: true }).isInt({ min: 1 }),
-  body('serviceId').optional({ nullable: true }).isString(),
+  body('serviceId')
+    .optional({ nullable: true })
+    .custom((value) => {
+      if (typeof value === 'number') return Number.isInteger(value);
+      if (typeof value === 'string') return value.trim() !== '';
+      return false;
+    })
+    .withMessage('serviceId must be a service identifier'),
   body('productId').optional({ nullable: true }).isInt({ min: 1 }),
-  body('providerId').isInt({ min: 1 }).withMessage('providerId is required'),
+  body('lodgingId').optional({ nullable: true }).isInt({ min: 1 }),
+  body('providerId').optional({ nullable: true }).isInt({ min: 1 }),
   body('numberOfSpots').optional().isInt({ min: 1, max: 50 }),
+  body('quantity').optional().isInt({ min: 1, max: 50 }),
   body('paymentMethod').optional().isString().isLength({ max: 50 }),
   body('notes').optional().isString().isLength({ max: 500 }),
+  // Servicio: turno elegido por el comprador.
+  body('scheduledDate').optional().isISO8601(),
+  body('scheduledTime').optional().isString().isLength({ max: 10 }),
+  // Alojamiento: check-in / check-out.
+  body('checkIn').optional().isISO8601(),
+  body('checkOut').optional().isISO8601(),
+  body('guests').optional().isInt({ min: 1, max: 50 }),
 ];
 
 /**

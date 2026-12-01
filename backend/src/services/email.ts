@@ -198,6 +198,14 @@ export interface ReservationEmailData {
   longitude?: number | null;
   /** Si es false, NO se filtra la ubicación en el email (decisión por evento). */
   includeLocationInEmail?: boolean;
+  /**
+   * Checkout unificado: etiqueta del ítem ("Evento", "Servicio", "Producto",
+   * "Alojamiento") y de la cantidad ("lugares", "unidades", "noches"...).
+   * Por defecto se mantiene el texto de siempre ("Evento" / "lugares").
+   */
+  itemLabel?: string;
+  quantityLabel?: string;
+  quantityLabelSingular?: string;
 }
 
 /**
@@ -227,10 +235,13 @@ export async function sendReservationEmail(
     latitude,
     longitude,
     includeLocationInEmail = true,
+    itemLabel = 'Evento',
+    quantityLabel = 'lugares',
+    quantityLabelSingular = 'lugar',
   } = data;
 
   const spotsLabel =
-    numberOfSpots === 1 ? '1 lugar' : `${numberOfSpots} lugares`;
+    numberOfSpots === 1 ? `1 ${quantityLabelSingular}` : `${numberOfSpots} ${quantityLabel}`;
 
   // ── Punto de encuentro / Google Maps ─────────────────────────────────
   // Si el evento apagó la ubicación en el email, no va NI la dirección NI el
@@ -256,7 +267,7 @@ export async function sendReservationEmail(
       : '';
 
   const detailLines = [
-    `Evento: ${eventTitle}`,
+    `${itemLabel}: ${eventTitle}`,
     `Cuándo: ${eventDate}${eventTime ? ` a las ${eventTime}` : ''}`,
   ];
   if (includeLocationInEmail) {
@@ -265,7 +276,7 @@ export async function sendReservationEmail(
   }
   detailLines.push(
     `Organiza: ${providerName}`,
-    `Lugares: ${spotsLabel}`,
+    `${quantityLabel.charAt(0).toUpperCase()}${quantityLabel.slice(1)}: ${spotsLabel}`,
     `Total: ${formatMoney(totalPrice)}`
   );
   const detail = detailLines.join('\n');
@@ -374,6 +385,9 @@ export async function sendNewReservationToProvider(data: {
   numberOfSpots: number;
   totalPrice: number;
   appUrl?: string;
+  /** Etiqueta de la cantidad ("lugares", "unidades", "noches"...). */
+  quantityLabel?: string;
+  quantityLabelSingular?: string;
 }): Promise<boolean> {
   const {
     providerEmail,
@@ -386,17 +400,20 @@ export async function sendNewReservationToProvider(data: {
     numberOfSpots,
     totalPrice,
     appUrl,
+    quantityLabel = 'lugares',
+    quantityLabelSingular = 'lugar',
   } = data;
 
   const spotsLabel =
-    numberOfSpots === 1 ? '1 lugar' : `${numberOfSpots} lugares`;
+    numberOfSpots === 1 ? `1 ${quantityLabelSingular}` : `${numberOfSpots} ${quantityLabel}`;
+  const quantityCaption = `${quantityLabel.charAt(0).toUpperCase()}${quantityLabel.slice(1)}`;
 
   const text = `¡Hola ${providerName}!
 
 Tenés una reserva nueva para "${eventTitle}" (${eventDate}${eventTime ? ` a las ${eventTime}` : ''}).
 
 Reservó: ${guestName} (${guestEmail})
-Lugares: ${spotsLabel}
+${quantityCaption}: ${spotsLabel}
 Total: ${formatMoney(totalPrice)}
 
 La reserva quedó en estado "pendiente": ${
@@ -415,7 +432,7 @@ La reserva quedó en estado "pendiente": ${
         <p>Tenés una reserva nueva para <strong>${eventTitle}</strong> (${eventDate}${eventTime ? ` a las ${eventTime}` : ''}).</p>
         <ul>
           <li>Reservó: <strong>${guestName}</strong> (${guestEmail})</li>
-          <li>Lugares: ${spotsLabel}</li>
+          <li>${quantityCaption}: ${spotsLabel}</li>
           <li>Total: ${formatMoney(totalPrice)}</li>
         </ul>
         <p>La reserva quedó en estado <strong>pendiente</strong>:${appUrl ? ` <a href="${appUrl}">aprobala o rechazala desde la app</a>.` : ' aprobala o rechazala desde la app.'}</p>

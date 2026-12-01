@@ -339,6 +339,23 @@ async function confirmReservation(reservationId: number, paymentId: string) {
         Number(reservation.number_of_spots) || 1
       );
     }
+    // Si es un producto, se descuenta el stock (si hay stock contado).
+    if (reservation.product_id) {
+      try {
+        await ReservationModel.decrementProductStock?.(
+          Number(reservation.product_id),
+          Number(reservation.number_of_spots) || 1
+        );
+      } catch (err: any) {
+        console.error('[webhook] no se pudo descontar el stock:', err?.message);
+      }
+    }
+
+    // Título/fecha genéricos del ítem (evento, servicio, producto o alojamiento).
+    const itemTitle = reservation.item_title || reservation.event_title || 'Reserva';
+    const itemDate = reservation.item_date || reservation.event_date || '';
+    const itemTime = reservation.item_time || reservation.event_start_time || '';
+    const itemLocation = reservation.item_location || reservation.event_location || '';
 
     try {
       await query(
@@ -346,7 +363,7 @@ async function confirmReservation(reservationId: number, paymentId: string) {
         [
           reservation.user_id,
           'Reserva confirmada',
-          `Tu reserva para "${reservation.event_title}" fue confirmada. ¡Te esperamos!`,
+          `Tu reserva para "${itemTitle}" fue confirmada. ¡Te esperamos!`,
           'reservation',
         ]
       );
@@ -357,10 +374,10 @@ async function confirmReservation(reservationId: number, paymentId: string) {
     await sendReservationEmail({
       guestName: reservation.user_name || 'Alguien',
       guestEmail: reservation.user_email || '',
-      eventTitle: reservation.event_title || 'Evento',
-      eventDate: reservation.event_date || '',
-      eventTime: reservation.event_start_time || '',
-      eventLocation: reservation.event_location || '',
+      eventTitle: itemTitle,
+      eventDate: itemDate,
+      eventTime: itemTime,
+      eventLocation: itemLocation,
       // Punto de encuentro / Google Maps (si el evento lo incluye)
       meetingPoint: reservation.event_meeting_point || undefined,
       latitude: reservation.event_latitude ?? null,

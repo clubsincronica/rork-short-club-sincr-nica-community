@@ -19,13 +19,95 @@ function appUrl(path = ''): string {
 }
 
 /**
+ * Etiquetas del checkout unificado por tipo de ítem.
+ * Se usan en los emails y en las notificaciones ("3 noches", "2 unidades"...).
+ */
+const ITEM_LABELS: Record<
+    string,
+    { itemLabel: string; quantityLabel: string; quantityLabelSingular: string }
+> = {
+    event: { itemLabel: 'Evento', quantityLabel: 'lugares', quantityLabelSingular: 'lugar' },
+    service: { itemLabel: 'Servicio', quantityLabel: 'turnos', quantityLabelSingular: 'turno' },
+    product: { itemLabel: 'Producto', quantityLabel: 'unidades', quantityLabelSingular: 'unidad' },
+    lodging: { itemLabel: 'Alojamiento', quantityLabel: 'noches', quantityLabelSingular: 'noche' },
+    reservation: { itemLabel: 'Reserva', quantityLabel: 'lugares', quantityLabelSingular: 'lugar' },
+};
+
+function labelsFor(itemType: string | null | undefined) {
+    return ITEM_LABELS[itemType || 'reservation'] || ITEM_LABELS.reservation;
+}
+
+/**
+ * Datos genéricos del ítem de una reserva.
+ *
+ * Las reservas viejas (sin snapshot `item_*`) caen a los campos del evento,
+ * así que el email y la app nunca quedan con el título vacío.
+ */
+function itemFields(reservation: any) {
+    const type = reservation?.item_type || (reservation?.event_id ? 'event' : 'reservation');
+    return {
+        title: reservation?.item_title || reservation?.event_title || 'Reserva',
+        date: reservation?.item_date || reservation?.event_date || '',
+        time: reservation?.item_time || reservation?.event_start_time || '',
+        location: reservation?.item_location || reservation?.event_location || '',
+        ...labelsFor(type),
+    };
+}
+
+/** Noches entre dos fechas `YYYY-MM-DD` (a midnight, sin zona horaria). */
+function nightsBetween(checkIn: string, checkOut: string): number {
+    const start = new Date(`${checkIn}T00:00:00Z`).getTime();
+    const end = new Date(`${checkOut}T00:00:00Z`).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return NaN;
+    return Math.round((end - start) / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Datos del email de reserva a partir de una fila de `reservations`.
+ *
+ * Usa los campos genéricos del ítem (`item_*`) con fallback a los del evento,
+ * para que el correo diga "Reserva confirmada · Lámpara Industrial" y no
+ * "Reserva confirmada · Evento".
+ */
+function emailPayload(reservation: any) {
+    const item = itemFields(reservation);
+    return {
+        guestName: reservation.user_name || 'Alguien',
+        guestEmail: reservation.user_email || '',
+        eventTitle: item.title,
+        eventDate: item.date,
+        eventTime: item.time,
+        eventLocation: item.location,
+        ...meetingPointForEmail(reservation),
+        providerName: reservation.provider_name || 'Club Sincrónica',
+        numberOfSpots: Number(reservation.number_of_spots) || 1,
+        totalPrice: Number(reservation.total_price) || 0,
+        itemLabel: item.itemLabel,
+        quantityLabel: item.quantityLabel,
+        quantityLabelSingular: item.quantityLabelSingular,
+    };
+}
+
+/**
  * Campos del punto de encuentro para `sendReservationEmail`.
  *
  * Sale del JOIN de reservas (`event_meeting_point`, `event_latitude`,
  * `event_longitude`, `event_include_location_in_email`); el email decide
  * qué mostrar según `includeLocationInEmail`.
+ *
+ * Sólo aplica a eventos: los servicios, productos y alojamientos no tienen
+ * punto de encuentro, pero sí muestran su ubicación (no hay una decisión de
+ * privacidad que los aplique).
  */
 function meetingPointForEmail(reservation: any) {
+    if (!reservation?.event_id) {
+        return {
+            meetingPoint: undefined,
+            latitude: null,
+            longitude: null,
+            includeLocationInEmail: true,
+        };
+    }
     return {
         meetingPoint: reservation.event_meeting_point || undefined,
         latitude: reservation.event_latitude ?? null,
@@ -78,18 +160,51 @@ router.get('/provider/:userId', authenticateJWT, async (req: any, res: express.R
     }
 });
 
-// Create reservation
+/**
+ * Ítem del checkout unificado, ya resuelto contra la base.
+ *
+ * El precio y el proveedor SIEMPRE salen de la base: el cliente no puede
+ * mandarlos (si los manda, se validan contra el dueño real del ítem).
+ */
+type CheckoutItem = {
+    itemType: 'event' | 'service' | 'product' | 'lodging';
+    itemId: number;
+    providerId: number;
+    unitPrice: number;
+    title: string;
+    date: string | null;
+    endDate: string | null;
+    time: string | null;
+    location: string | null;
+    quantity: number;
+};
+
+// Create reservation (checkout unificado: evento, servicio, producto o alojamiento)
 router.post('/', authenticateJWT, validateCreateReservation, handleValidationErrors, async (req: any, res: express.Response) => {
     try {
-        const { eventId, serviceId, productId, providerId, numberOfSpots, paymentMethod, notes } = req.body;
+        const {
+            eventId,
+            serviceId,
+            productId,
+            lodgingId,
+            providerId: requestedProviderId,
+            numberOfSpots,
+            quantity,
+            paymentMethod,
+            notes,
+            scheduledDate,
+            scheduledTime,
+            checkIn,
+            checkOut,
+            guests,
+        } = req.body;
 
-        const spots = numberOfSpots || 1;
+        const requestedQty = Number(quantity ?? numberOfSpots ?? 1) || 1;
 
-        // ── Derivar precio y validar el evento desde la DB ────────────────
-        // El cliente NUNCA manda el precio: sale de la base (ver abajo).
-        let unitPrice = 0;
+        let item: CheckoutItem | null = null;
         let event: any = null;
 
+        // ── Evento ────────────────────────────────────────────────────────
         if (eventId) {
             const eventRows: any[] = await query(
                 `SELECT id, provider_id, title, date, start_time, location, price,
@@ -101,41 +216,188 @@ router.post('/', authenticateJWT, validateCreateReservation, handleValidationErr
             if (!event) {
                 return res.status(404).json({ error: 'El evento ya no está disponible.' });
             }
-            unitPrice = Number(event.price) || 0;
 
-            // El proveedor de la reserva DEBE ser el dueño del evento.
-            if (Number(event.provider_id) !== Number(providerId)) {
-                return res.status(403).json({ error: 'Forbidden: providerId does not match the event owner' });
-            }
+            item = {
+                itemType: 'event',
+                itemId: Number(event.id),
+                providerId: Number(event.provider_id),
+                unitPrice: Number(event.price) || 0,
+                title: event.title,
+                date: event.date,
+                endDate: null,
+                time: event.start_time,
+                location: event.location,
+                quantity: requestedQty,
+            };
 
             // Guard de cupos (double-booking): contamos las reservas reales
             // que retienen lugar, no un contador desincronizado.
             const held = await ReservationModel.countHeldSpots(Number(eventId));
             const max = Number(event.max_participants) || 0;
-            if (max > 0 && held + spots > max) {
+            if (max > 0 && held + item.quantity > max) {
                 return res.status(409).json({
                     error: 'not_enough_spots',
                     message: `Solo quedan ${Math.max(0, max - held)} lugares disponibles.`,
                 });
             }
-        } else if (serviceId) {
-            const serviceRes = await query('SELECT price FROM services WHERE id = $1', [serviceId]);
-            unitPrice = Number(serviceRes[0]?.price) || 0;
-        } else if (productId) {
-            const productRes = await query('SELECT price FROM products WHERE id = $1', [productId]);
-            unitPrice = Number(productRes[0]?.price) || 0;
+        }
+        // ── Servicio ──────────────────────────────────────────────────────
+        else if (serviceId) {
+            const serviceRows: any[] = await query(
+                `SELECT id, provider_id, title, price, location, status
+                 FROM services WHERE id = $1 LIMIT 1`,
+                [serviceId]
+            );
+            const service = serviceRows[0];
+            if (!service) {
+                return res.status(404).json({ error: 'El servicio ya no está disponible.' });
+            }
+            if (service.status && service.status !== 'active') {
+                return res.status(404).json({ error: 'El servicio ya no está disponible.' });
+            }
+            if (!scheduledDate) {
+                return res.status(400).json({
+                    error: 'missing_date',
+                    message: 'Elegí la fecha del turno que querés reservar.',
+                });
+            }
+
+            item = {
+                itemType: 'service',
+                itemId: Number(service.id),
+                providerId: Number(service.provider_id),
+                unitPrice: Number(service.price) || 0,
+                title: service.title,
+                date: scheduledDate,
+                endDate: null,
+                time: scheduledTime || null,
+                location: service.location || null,
+                quantity: requestedQty,
+            };
+        }
+        // ── Producto ──────────────────────────────────────────────────────
+        else if (productId) {
+            const productRows: any[] = await query(
+                `SELECT id, provider_id, title, price, in_stock, stock_count
+                 FROM products WHERE id = $1 LIMIT 1`,
+                [productId]
+            );
+            const product = productRows[0];
+            if (!product) {
+                return res.status(404).json({ error: 'El producto ya no está disponible.' });
+            }
+
+            const inStock = product.in_stock !== false;
+            const stock = Number(product.stock_count ?? 0) || 0;
+            if (!inStock) {
+                return res.status(409).json({
+                    error: 'out_of_stock',
+                    message: 'El producto no tiene stock disponible.',
+                });
+            }
+            // `stock_count = 0` con `in_stock = true` = producto sin control de
+            // stock (datos históricos): se permite comprar.
+            if (stock > 0 && stock < requestedQty) {
+                return res.status(409).json({
+                    error: 'not_enough_stock',
+                    message: `Quedan ${stock} unidades disponibles.`,
+                });
+            }
+
+            item = {
+                itemType: 'product',
+                itemId: Number(product.id),
+                providerId: Number(product.provider_id),
+                unitPrice: Number(product.price) || 0,
+                title: product.title,
+                date: null,
+                endDate: null,
+                time: null,
+                location: null,
+                quantity: requestedQty,
+            };
+        }
+        // ── Alojamiento ───────────────────────────────────────────────────
+        else if (lodgingId) {
+            const lodgingRows: any[] = await query(
+                `SELECT id, host_id, title, price_per_night, location, max_guests, status
+                 FROM lodging WHERE id = $1 LIMIT 1`,
+                [lodgingId]
+            );
+            const lodging = lodgingRows[0];
+            if (!lodging) {
+                return res.status(404).json({ error: 'El alojamiento ya no está disponible.' });
+            }
+            if (lodging.status && lodging.status !== 'active') {
+                return res.status(404).json({ error: 'El alojamiento ya no está disponible.' });
+            }
+            if (!checkIn || !checkOut) {
+                return res.status(400).json({
+                    error: 'missing_dates',
+                    message: 'Elegí las fechas de check-in y check-out.',
+                });
+            }
+
+            // Las noches se calculan desde las fechas: el cliente no las manda.
+            const nights = nightsBetween(checkIn, checkOut);
+            if (!Number.isFinite(nights) || nights <= 0) {
+                return res.status(400).json({
+                    error: 'invalid_dates',
+                    message: 'El check-out tiene que ser posterior al check-in.',
+                });
+            }
+
+            const guestCount = Number(guests ?? 1) || 1;
+            const maxGuests = Number(lodging.max_guests ?? 0) || 0;
+            if (maxGuests > 0 && guestCount > maxGuests) {
+                return res.status(400).json({
+                    error: 'too_many_guests',
+                    message: `El alojamiento recibe hasta ${maxGuests} huéspedes.`,
+                });
+            }
+
+            item = {
+                itemType: 'lodging',
+                itemId: Number(lodging.id),
+                providerId: Number(lodging.host_id),
+                unitPrice: Number(lodging.price_per_night) || 0,
+                title: lodging.title,
+                date: checkIn,
+                endDate: checkOut,
+                time: null,
+                location: lodging.location || null,
+                quantity: nights,
+            };
+        } else {
+            return res.status(400).json({
+                error: 'missing_item',
+                message: 'Indicá qué querés reservar: evento, servicio, producto o alojamiento.',
+            });
         }
 
-        const totalPrice = unitPrice * spots;
+        // El proveedor de la reserva DEBE ser el dueño del ítem.
+        if (requestedProviderId && Number(requestedProviderId) !== item.providerId) {
+            return res.status(403).json({ error: 'Forbidden: providerId does not match the item owner' });
+        }
+
+        const totalPrice = item.unitPrice * item.quantity;
 
         // ── Toda reserva nace PENDING ────────────────────────────────────
         // El proveedor la aprueba; recién ahí se cobra (o se confirma si es gratis).
         const result = await ReservationModel.createReservation({
-            eventId,
-            serviceId,
-            productId,
-            providerId,
-            numberOfSpots: spots,
+            eventId: item.itemType === 'event' ? item.itemId : null,
+            serviceId: item.itemType === 'service' ? String(item.itemId) : null,
+            productId: item.itemType === 'product' ? item.itemId : null,
+            lodgingId: item.itemType === 'lodging' ? item.itemId : null,
+            itemType: item.itemType,
+            itemTitle: item.title,
+            itemDate: item.date,
+            itemEndDate: item.endDate,
+            itemTime: item.time,
+            itemLocation: item.location,
+            unitPrice: item.unitPrice,
+            providerId: item.providerId,
+            numberOfSpots: item.quantity,
             paymentMethod,
             notes,
             totalPrice,
@@ -145,49 +407,50 @@ router.post('/', authenticateJWT, validateCreateReservation, handleValidationErr
         });
 
         // Aviso al organizador: tiene una reserva por aprobar.
-        if (event) {
-            try {
-                const providerRows: any[] = await query(
-                    `SELECT name, email FROM users WHERE id = $1 LIMIT 1`,
-                    [providerId]
-                );
-                const provider = providerRows[0];
-                const buyerRows: any[] = await query(
-                    `SELECT name, email FROM users WHERE id = $1 LIMIT 1`,
-                    [req.user.userId]
-                );
-                const buyer = buyerRows[0];
+        try {
+            const providerRows: any[] = await query(
+                `SELECT name, email FROM users WHERE id = $1 LIMIT 1`,
+                [item.providerId]
+            );
+            const provider = providerRows[0];
+            const buyerRows: any[] = await query(
+                `SELECT name, email FROM users WHERE id = $1 LIMIT 1`,
+                [req.user.userId]
+            );
+            const buyer = buyerRows[0];
+            const labels = labelsFor(item.itemType);
 
-                if (provider?.email) {
-                    await sendNewReservationToProvider({
-                        providerEmail: provider.email,
-                        providerName: provider.name || 'Organizador',
-                        guestName: buyer?.name || 'Alguien',
-                        guestEmail: buyer?.email || '',
-                        eventTitle: event.title,
-                        eventDate: event.date,
-                        eventTime: event.start_time,
-                        numberOfSpots: spots,
-                        totalPrice,
-                        appUrl: appUrl('/services'),
-                    });
-                }
-
-                await notifyUser(
-                    Number(providerId),
-                    'Nueva reserva por aprobar',
-                    `${buyer?.name || 'Alguien'} reservó ${spots} ${spots === 1 ? 'lugar' : 'lugares'} para "${event.title}".`,
-                    'reservation'
-                );
-                await notifyUser(
-                    req.user.userId,
-                    'Reserva solicitada',
-                    `Tu solicitud para "${event.title}" quedó pendiente de aprobación.`,
-                    'reservation'
-                );
-            } catch (err: any) {
-                console.error('[reservations] error avisando al proveedor:', err?.message);
+            if (provider?.email) {
+                await sendNewReservationToProvider({
+                    providerEmail: provider.email,
+                    providerName: provider.name || 'Organizador',
+                    guestName: buyer?.name || 'Alguien',
+                    guestEmail: buyer?.email || '',
+                    eventTitle: item.title,
+                    eventDate: item.date || '',
+                    eventTime: item.time || '',
+                    numberOfSpots: item.quantity,
+                    totalPrice,
+                    appUrl: appUrl('/services'),
+                    quantityLabel: labels.quantityLabel,
+                    quantityLabelSingular: labels.quantityLabelSingular,
+                });
             }
+
+            await notifyUser(
+                item.providerId,
+                'Nueva reserva por aprobar',
+                `${buyer?.name || 'Alguien'} reservó ${item.quantity} ${labels.quantityLabel} de "${item.title}".`,
+                'reservation'
+            );
+            await notifyUser(
+                req.user.userId,
+                'Reserva solicitada',
+                `Tu solicitud para "${item.title}" quedó pendiente de aprobación.`,
+                'reservation'
+            );
+        } catch (err: any) {
+            console.error('[reservations] error avisando al proveedor:', err?.message);
         }
 
         res.status(201).json({
@@ -196,8 +459,13 @@ router.post('/', authenticateJWT, validateCreateReservation, handleValidationErr
             status: 'pending',
             paymentStatus: 'pending',
             totalPrice,
+            itemType: item.itemType,
+            itemTitle: item.title,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
         });
     } catch (error: any) {
+        console.error('[reservations] error creando la reserva:', error);
         res.status(500).json({ error: error.message });
     }
 });
@@ -250,8 +518,8 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
 
         // ── Aprobar ───────────────────────────────────────────────────────
         if (status === 'approved') {
-            // Un evento gratis se confirma directo (no hay nada que cobrar).
-            const price = Number(reservation.event_price ?? reservation.total_price) || 0;
+            // Un ítem sin costo se confirma directo (no hay nada que cobrar).
+            const price = Number(reservation.total_price) || 0;
             if (price <= 0) {
                 await ReservationModel.updateReservationStatus(id, 'confirmed', 'free');
                 if (eventId) {
@@ -260,19 +528,11 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
                 await notifyUser(
                     reservation.user_id,
                     'Reserva confirmada',
-                    `Tu reserva para "${reservation.event_title}" fue confirmada.`,
+                    `Tu reserva para "${itemFields(reservation).title}" fue confirmada.`,
                     'reservation'
                 );
                 await sendReservationEmail({
-                    guestName: reservation.user_name || 'Alguien',
-                    guestEmail: reservation.user_email || '',
-                    eventTitle: reservation.event_title || 'Evento',
-                    eventDate: reservation.event_date || '',
-                    eventTime: reservation.event_start_time || '',
-                    eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
-                    providerName: reservation.provider_name || 'Club Sincrónica',
-                    numberOfSpots: Number(reservation.number_of_spots) || 1,
-                    totalPrice: Number(reservation.total_price) || 0,
+                    ...emailPayload(reservation),
                     status: 'confirmed',
                     appUrl: appUrl('/calendar'),
                 });
@@ -300,7 +560,7 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
                         providerId: reservation.provider_id,
                         buyerId: reservation.user_id,
                         amount: Number(reservation.total_price) || 0,
-                        title: reservation.event_title || `Reserva #${id}`,
+                        title: itemFields(reservation).title || `Reserva #${id}`,
                         payerEmail: reservation.user_email,
                         payerName: reservation.user_name,
                         backUrls: {
@@ -327,23 +587,15 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
                 reservation.user_id,
                 'Reserva aprobada',
                 checkoutUrl
-                    ? `Tu reserva para "${reservation.event_title}" fue aprobada. Te enviamos el link de pago por email.`
-                    : `Tu reserva para "${reservation.event_title}" fue aprobada. Te avisamos cuando esté listo el link de pago.`,
+                    ? `Tu reserva para "${itemFields(reservation).title}" fue aprobada. Te enviamos el link de pago por email.`
+                    : `Tu reserva para "${itemFields(reservation).title}" fue aprobada. Te avisamos cuando esté listo el link de pago.`,
                 'reservation'
             );
 
             // Al guest le llega el email con el link para formalizar el pago.
             if (checkoutUrl) {
                 await sendReservationEmail({
-                    guestName: reservation.user_name || 'Alguien',
-                    guestEmail: reservation.user_email || '',
-                    eventTitle: reservation.event_title || 'Evento',
-                    eventDate: reservation.event_date || '',
-                    eventTime: reservation.event_start_time || '',
-                    eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
-                    providerName: reservation.provider_name || 'Club Sincrónica',
-                    numberOfSpots: Number(reservation.number_of_spots) || 1,
-                    totalPrice: Number(reservation.total_price) || 0,
+                    ...emailPayload(reservation),
                     status: 'approved',
                     checkoutUrl,
                     appUrl: appUrl('/calendar'),
@@ -368,19 +620,11 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
             await notifyUser(
                 reservation.user_id,
                 'Reserva rechazada',
-                `La reserva para "${reservation.event_title}" no pudo confirmarse.`,
+                `La reserva para "${itemFields(reservation).title}" no pudo confirmarse.`,
                 'reservation'
             );
             await sendReservationEmail({
-                guestName: reservation.user_name || 'Alguien',
-                guestEmail: reservation.user_email || '',
-                eventTitle: reservation.event_title || 'Evento',
-                eventDate: reservation.event_date || '',
-                eventTime: reservation.event_start_time || '',
-                eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
-                providerName: reservation.provider_name || 'Club Sincrónica',
-                numberOfSpots: Number(reservation.number_of_spots) || 1,
-                totalPrice: Number(reservation.total_price) || 0,
+                ...emailPayload(reservation),
                 status: 'rejected',
             });
             return res.json({ message: 'Reservation rejected', status: 'rejected' });
@@ -399,19 +643,11 @@ router.put('/:id/status', authenticateJWT, async (req: any, res: express.Respons
         await notifyUser(
             reservation.user_id,
             'Reserva cancelada',
-            `La reserva para "${reservation.event_title}" fue cancelada.`,
+            `La reserva para "${itemFields(reservation).title}" fue cancelada.`,
             'reservation'
         );
         await sendReservationEmail({
-            guestName: reservation.user_name || 'Alguien',
-            guestEmail: reservation.user_email || '',
-            eventTitle: reservation.event_title || 'Evento',
-            eventDate: reservation.event_date || '',
-            eventTime: reservation.event_start_time || '',
-            eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
-            providerName: reservation.provider_name || 'Club Sincrónica',
-            numberOfSpots: Number(reservation.number_of_spots) || 1,
-            totalPrice: Number(reservation.total_price) || 0,
+            ...emailPayload(reservation),
             status: 'cancelled',
         });
 
@@ -462,14 +698,7 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
         // perdido, o el mail puede haber fallado cuando se generó.
         if (reservation.checkout_url) {
             const emailed = await sendReservationEmail({
-                guestName: reservation.user_name || 'Alguien',
-                guestEmail: reservation.user_email || '',
-                eventTitle: reservation.event_title || 'Evento',
-                eventDate: reservation.event_date || '',
-                eventTime: reservation.event_start_time || '',
-                eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
-                providerName: reservation.provider_name || 'Club Sincrónica',
-                numberOfSpots: Number(reservation.number_of_spots) || 1,
+                ...emailPayload(reservation),
                 totalPrice: amount,
                 status: 'approved',
                 checkoutUrl: reservation.checkout_url,
@@ -490,7 +719,7 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
             providerId: reservation.provider_id,
             buyerId: reservation.user_id,
             amount,
-            title: reservation.event_title || `Reserva #${id}`,
+            title: itemFields(reservation).title || `Reserva #${id}`,
             payerEmail: req.body?.payer?.email || reservation.user_email,
             payerName: req.body?.payer?.name || reservation.user_name,
             backUrls: req.body?.back_urls || {
@@ -505,14 +734,7 @@ router.post('/:id/checkout/mercadopago', authenticateJWT, async (req: any, res: 
         // Si el link se generó desde el botón "Cobrar", el guest todavía
         // no tiene el email: se lo mandamos ahora.
         await sendReservationEmail({
-            guestName: reservation.user_name || 'Alguien',
-            guestEmail: reservation.user_email || '',
-            eventTitle: reservation.event_title || 'Evento',
-            eventDate: reservation.event_date || '',
-            eventTime: reservation.event_start_time || '',
-            eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
-            providerName: reservation.provider_name || 'Club Sincrónica',
-            numberOfSpots: Number(reservation.number_of_spots) || 1,
+            ...emailPayload(reservation),
             totalPrice: amount,
             status: 'approved',
             checkoutUrl: result.initPoint,
@@ -568,22 +790,22 @@ router.post('/:id/confirm', authenticateJWT, async (req: any, res: express.Respo
         if (eventId) {
             await ReservationModel.adjustEventParticipants(eventId, Number(reservation.number_of_spots) || 1);
         }
+        // Si es un producto, se descuenta el stock (si hay stock contado).
+        if (reservation.product_id) {
+            await ReservationModel.decrementProductStock?.(
+                Number(reservation.product_id),
+                Number(reservation.number_of_spots) || 1
+            );
+        }
 
         await notifyUser(
             reservation.user_id,
             'Reserva confirmada',
-            `Tu reserva para "${reservation.event_title}" fue confirmada.`,
+            `Tu reserva para "${itemFields(reservation).title}" fue confirmada.`,
             'reservation'
         );
         await sendReservationEmail({
-            guestName: reservation.user_name || 'Alguien',
-            guestEmail: reservation.user_email || '',
-            eventTitle: reservation.event_title || 'Evento',
-            eventDate: reservation.event_date || '',
-            eventTime: reservation.event_start_time || '',
-            eventLocation: reservation.event_location || '', ...meetingPointForEmail(reservation),
-            providerName: reservation.provider_name || 'Club Sincrónica',
-            numberOfSpots: Number(reservation.number_of_spots) || 1,
+            ...emailPayload(reservation),
             totalPrice: amount,
             status: 'confirmed',
             appUrl: appUrl('/calendar'),

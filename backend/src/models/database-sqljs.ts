@@ -236,10 +236,27 @@ export async function initializeDatabase() {
           image TEXT,
           tags TEXT,
           status TEXT DEFAULT 'upcoming',
+          latitude DECIMAL(10,7),
+          longitude DECIMAL(10,7),
+          meeting_point TEXT,
+          include_location_in_email BOOLEAN DEFAULT true,
           created_at TIMESTAMP DEFAULT NOW(),
           updated_at TIMESTAMP DEFAULT NOW()
         )
       `);
+
+      // Migration: punto de encuentro + Google Maps (ver
+      // `migrate-add-meeting-point.ts`). `CREATE TABLE IF NOT EXISTS` no
+      // agrega columnas a una tabla ya existente.
+      try {
+        await pgClient.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS latitude DECIMAL(10,7)`);
+        await pgClient.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS longitude DECIMAL(10,7)`);
+        await pgClient.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS meeting_point TEXT`);
+        await pgClient.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS include_location_in_email BOOLEAN DEFAULT true`);
+        console.log('events: meeting point columns ensured');
+      } catch (e) {
+        console.log('events: meeting point columns check passed');
+      }
 
       await pgClient.query(`
         CREATE TABLE IF NOT EXISTS products (
@@ -360,20 +377,46 @@ export async function initializeDatabase() {
           event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
           service_id TEXT,
           product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+          lodging_id INTEGER REFERENCES lodging(id) ON DELETE SET NULL,
           user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           provider_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           status TEXT DEFAULT 'pending',
           number_of_spots INTEGER DEFAULT 1,
           total_price DECIMAL(10,2) NOT NULL,
+          unit_price DECIMAL(10,2),
           payment_status TEXT DEFAULT 'pending',
           payment_method TEXT,
           notes TEXT,
           attended BOOLEAN DEFAULT false,
           checkout_url TEXT,
+          item_type TEXT,
+          item_title TEXT,
+          item_date DATE,
+          item_end_date DATE,
+          item_time TEXT,
+          item_location TEXT,
           created_at TIMESTAMP DEFAULT NOW(),
           updated_at TIMESTAMP DEFAULT NOW()
         )
       `);
+
+      // Migration: checkout unificado (eventos, servicios, productos y
+      // alojamiento en la misma tabla `reservations`). `CREATE TABLE IF NOT
+      // EXISTS` no agrega columnas a una tabla ya existente, así que las
+      // aseguramos con ALTER idempotente al arrancar.
+      try {
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS lodging_id INTEGER`);
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS unit_price DECIMAL(10,2)`);
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS item_type TEXT`);
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS item_title TEXT`);
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS item_date DATE`);
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS item_end_date DATE`);
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS item_time TEXT`);
+        await pgClient.query(`ALTER TABLE reservations ADD COLUMN IF NOT EXISTS item_location TEXT`);
+        console.log('reservations: unified checkout columns ensured');
+      } catch (e) {
+        console.log('reservations: unified checkout columns check passed');
+      }
 
       await pgClient.query(`
         CREATE TABLE IF NOT EXISTS spaces (

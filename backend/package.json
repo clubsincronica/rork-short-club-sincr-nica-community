@@ -17,6 +17,7 @@
     "migrate:pg": "npx ts-node src/scripts/migrate-to-postgres.ts",
     "migrate:roles": "npx ts-node src/scripts/migrate-add-roles.ts",
     "migrate:meeting-point": "npx ts-node src/scripts/migrate-add-meeting-point.ts",
+    "migrate:unified-checkout": "npx ts-node src/scripts/migrate-add-unified-checkout.ts",
     "create:superuser": "npx ts-node src/scripts/create-superuser.ts",
     "test": "jest",
     "test:watch": "jest --watch",

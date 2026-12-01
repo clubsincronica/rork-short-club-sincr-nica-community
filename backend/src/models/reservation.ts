@@ -1,10 +1,31 @@
 import { query } from '../db/postgres-client';
 
+/**
+ * Ítems que se pueden reservar/comprar con el checkout unificado.
+ *
+ * - `event`: un lugar en un evento del calendario.
+ * - `service`: un turno de un servicio (la fecha la elige el comprador).
+ * - `product`: una cantidad de unidades de un producto.
+ * - `lodging`: una estadía (la cantidad son las noches).
+ */
+export const RESERVATION_ITEM_TYPES = ['event', 'service', 'product', 'lodging'] as const;
+
+export type ReservationItemType = (typeof RESERVATION_ITEM_TYPES)[number];
+
 export interface Reservation {
     id?: number;
     eventId?: number | null;
     serviceId?: string | null;
     productId?: number | null;
+    lodgingId?: number | null;
+    /** Snapshot genérico del ítem (ver migración `migrate:unified-checkout`). */
+    itemType?: ReservationItemType | string | null;
+    itemTitle?: string | null;
+    itemDate?: string | null;
+    itemEndDate?: string | null;
+    itemTime?: string | null;
+    itemLocation?: string | null;
+    unitPrice?: number | null;
     userId: number;
     providerId: number;
     status: string;
@@ -61,23 +82,32 @@ export const SPOT_HOLDING_STATUSES = ['pending', 'approved', 'confirmed'];
 export async function createReservation(reservation: Reservation) {
     const res = await query(
         `INSERT INTO reservations (
-      event_id, service_id, product_id, user_id, provider_id, status, 
-      number_of_spots, total_price, payment_status, payment_method, notes, attended,
+      event_id, service_id, product_id, lodging_id, user_id, provider_id, status, 
+      number_of_spots, total_price, unit_price, payment_status, payment_method, notes, attended,
+      item_type, item_title, item_date, item_end_date, item_time, item_location,
       created_at, updated_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW()) RETURNING id`,
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, NOW(), NOW()) RETURNING id`,
         [
             reservation.eventId || null,
             reservation.serviceId || null,
             reservation.productId || null,
+            reservation.lodgingId || null,
             reservation.userId,
             reservation.providerId,
             reservation.status || 'pending',
             reservation.numberOfSpots || 1,
             reservation.totalPrice,
+            reservation.unitPrice ?? reservation.totalPrice,
             reservation.paymentStatus || 'pending',
             reservation.paymentMethod || null,
             reservation.notes || null,
-            reservation.attended || false
+            reservation.attended || false,
+            reservation.itemType || null,
+            reservation.itemTitle || null,
+            reservation.itemDate || null,
+            reservation.itemEndDate || null,
+            reservation.itemTime || null,
+            reservation.itemLocation || null
         ]
     );
     return { lastID: res[0]?.id ?? null };
@@ -116,15 +146,54 @@ export async function updateReservationStatus(id: number, status: string, paymen
     }
 }
 
+/**
+ * Columnas + JOINs comunes de las consultas de reservas.
+ *
+ * `item_*` es el snapshot genérico del ítem (evento, servicio, producto o
+ * alojamiento). Se resuelve con `COALESCE(snapshot, JOIN)` para que las
+ * reservas viejas (creadas antes del checkout unificado, sin snapshot)
+ * sigan mostrando título, fecha y lugar.
+ *
+ * Ojo con `service_id`: la columna es TEXT y `services.id` es INTEGER, así
+ * que el cast es defensivo (un id no numérico no rompe la consulta).
+ */
+const RESERVATION_SELECT = `
+    r.id, r.event_id, r.service_id, r.product_id, r.lodging_id,
+    r.user_id, r.provider_id, r.status, r.number_of_spots, r.total_price,
+    r.payment_status, r.payment_method, r.notes, r.attended,
+    r.checkout_url, r.created_at, r.updated_at,
+    COALESCE(r.item_type, CASE
+        WHEN r.event_id IS NOT NULL THEN 'event'
+        WHEN r.service_id IS NOT NULL THEN 'service'
+        WHEN r.product_id IS NOT NULL THEN 'product'
+        WHEN r.lodging_id IS NOT NULL THEN 'lodging'
+        ELSE 'reservation'
+    END) AS item_type,
+    COALESCE(r.item_title, e.title, sv.title, pr.title, lg.title) AS item_title,
+    COALESCE(r.item_date, e.date) AS item_date,
+    r.item_end_date AS item_end_date,
+    COALESCE(r.item_time, e.start_time) AS item_time,
+    COALESCE(r.item_location, e.location, lg.location) AS item_location,
+    COALESCE(r.unit_price, r.total_price / NULLIF(r.number_of_spots, 0), e.price) AS unit_price,
+    e.title as event_title, e.date as event_date, e.start_time as event_start_time,
+    e.location as event_location, e.price as event_price,
+    e.meeting_point as event_meeting_point, e.latitude as event_latitude,
+    e.longitude as event_longitude, e.include_location_in_email as event_include_location_in_email
+`;
+
+const RESERVATION_JOINS = `
+    FROM reservations r
+    LEFT JOIN events e ON r.event_id = e.id
+    LEFT JOIN services sv ON sv.id = CASE WHEN r.service_id ~ '^[0-9]+$' THEN r.service_id::int ELSE NULL END
+    LEFT JOIN products pr ON pr.id = r.product_id
+    LEFT JOIN lodging lg ON lg.id = r.lodging_id
+`;
+
 export async function getReservationsByUserId(userId: number) {
     const rows = await query(
-        `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
-            e.location as event_location, e.price as event_price,
-            e.meeting_point as event_meeting_point, e.latitude as event_latitude,
-            e.longitude as event_longitude, e.include_location_in_email as event_include_location_in_email,
+        `SELECT ${RESERVATION_SELECT},
             u.name as provider_name, u.email as provider_email
-     FROM reservations r
-     LEFT JOIN events e ON r.event_id = e.id
+     ${RESERVATION_JOINS}
      LEFT JOIN users u ON r.provider_id = u.id
      WHERE r.user_id = $1
      ORDER BY r.created_at DESC`,
@@ -135,13 +204,9 @@ export async function getReservationsByUserId(userId: number) {
 
 export async function getReservationsByProviderId(providerId: number) {
     const rows = await query(
-        `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
-            e.location as event_location, e.price as event_price,
-            e.meeting_point as event_meeting_point, e.latitude as event_latitude,
-            e.longitude as event_longitude, e.include_location_in_email as event_include_location_in_email,
+        `SELECT ${RESERVATION_SELECT},
             u.name as user_name, u.email as user_email
-     FROM reservations r
-     LEFT JOIN events e ON r.event_id = e.id
+     ${RESERVATION_JOINS}
      LEFT JOIN users u ON r.user_id = u.id
      WHERE r.provider_id = $1
      ORDER BY
@@ -159,14 +224,11 @@ export async function getReservationsByProviderId(providerId: number) {
 
 export async function getReservationById(id: number) {
     const rows = await query(
-        `SELECT r.*, e.title as event_title, e.date as event_date, e.start_time as event_start_time,
-            e.location as event_location, e.price as event_price, e.provider_id as event_provider_id,
-            e.meeting_point as event_meeting_point, e.latitude as event_latitude,
-            e.longitude as event_longitude, e.include_location_in_email as event_include_location_in_email,
+        `SELECT ${RESERVATION_SELECT},
+            e.provider_id as event_provider_id,
             u.name as user_name, u.email as user_email,
             p.name as provider_name, p.email as provider_email
-     FROM reservations r
-     LEFT JOIN events e ON r.event_id = e.id
+     ${RESERVATION_JOINS}
      LEFT JOIN users u ON r.user_id = u.id
      LEFT JOIN users p ON r.provider_id = p.id
      WHERE r.id = $1 LIMIT 1`,
@@ -203,6 +265,25 @@ export async function adjustEventParticipants(eventId: number, delta: number) {
       WHERE id = $2`,
         [delta, eventId]
     );
+}
+
+/**
+ * Descuenta el stock de un producto reservado.
+ *
+ * Sólo descuenta si hay stock contado (`stock_count > 0`): los productos
+ * cargados sin control de stock (`stock_count = 0` con `in_stock = true`)
+ * se tratan como stock no finito y no se tocan.
+ */
+export async function decrementProductStock(productId: number, quantity: number) {
+    const rows = await query(
+        `UPDATE products
+            SET stock_count = GREATEST(0, COALESCE(stock_count, 0) - $1),
+                updated_at = NOW()
+          WHERE id = $2 AND COALESCE(stock_count, 0) > 0
+        RETURNING stock_count`,
+        [quantity, productId]
+    );
+    return rows?.[0]?.stock_count ?? null;
 }
 
 /**
