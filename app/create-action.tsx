@@ -11,9 +11,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   Modal,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as ImagePicker from 'expo-image-picker';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -173,6 +175,46 @@ export default function CreateActionScreen() {
 
   const updateData = (field: keyof ActionData, value: any) => {
     setActionData(prev => ({ ...prev, [field]: value }));
+  };
+
+  /**
+   * Elige la foto del evento/producto y la deja como data-URI en
+   * `actionData.images[0]`. Se comprime en el dispositivo (quality 0.5)
+   * porque viaja en el body JSON y se guarda en la base de datos.
+   */
+  const pickImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.5,
+        base64: true,
+      });
+
+      if (result.canceled) return;
+
+      const asset = result.assets?.[0];
+      if (!asset?.base64) {
+        Alert.alert('No se pudo leer la imagen', 'Probá con otra foto o con un formato JPG/PNG.');
+        return;
+      }
+
+      const mime = asset.mimeType || 'image/jpeg';
+      const dataUri = `data:${mime};base64,${asset.base64}`;
+
+      // El backend acepta imágenes de hasta 4MB decodificadas; frenamos antes
+      // de mandar algo que sabemos que va a ser rechazado.
+      if (dataUri.length > 5_000_000) {
+        Alert.alert('Foto muy pesada', 'Elegí una imagen de hasta 4 MB.');
+        return;
+      }
+
+      updateData('images', [dataUri]);
+    } catch (error: any) {
+      console.error('Error picking image:', error);
+      Alert.alert('Error', 'No se pudo abrir la galería. Probá de nuevo.');
+    }
   };
 
   // Helper function to get type label in Spanish
@@ -473,6 +515,10 @@ export default function CreateActionScreen() {
           maxParticipants: parseInt(actionData.maxParticipants) || 10,
           price: actionData.isFree ? 0 : (parseFloat(actionData.price) || 0),
           tags: [],
+          // La foto va como data-URI en `image` (una sola por evento).
+          ...(actionData.images.length > 0 && actionData.images[0]
+            ? { image: actionData.images[0] }
+            : {}),
           permissions: actionData.permissions, // Include permissions
           isActive: actionData.isActive, // Include isActive
           isRecurring: actionData.isRecurring, // Include recurring flag
@@ -638,6 +684,8 @@ export default function CreateActionScreen() {
           category: categoryMap[actionData.category] || 'otros',
           price: actionData.isFree ? 0 : (parseFloat(actionData.price) || 0),
           tags: [],
+          // `products.images` es un array JSON; la foto elegida va en [0].
+          images: actionData.images,
           isDigital: actionData.isOnline,
           isAvailable: actionData.isActive, // Map isActive to isAvailable
           permissions: actionData.permissions, // Include permissions
@@ -850,6 +898,34 @@ export default function CreateActionScreen() {
         <Text style={styles.inputHelper}>
           {actionData.description.length}/300 caracteres
         </Text>
+      </View>
+
+      <View style={styles.formGroup}>
+        <Text style={styles.label}>Foto</Text>
+        <Text style={styles.inputHelper}>
+          Es lo primero que se ve en la app y en la web del club.
+        </Text>
+        {actionData.images.length > 0 && actionData.images[0] ? (
+          <View style={styles.imagePreviewWrap}>
+            <Image source={{ uri: actionData.images[0] }} style={styles.imagePreview} resizeMode="cover" />
+            <View style={styles.imagePreviewActions}>
+              <TouchableOpacity style={styles.imageButton} onPress={pickImage}>
+                <Text style={styles.imageButtonText}>Cambiar foto</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.imageButton, styles.imageButtonDanger]}
+                onPress={() => updateData('images', [])}
+              >
+                <Text style={[styles.imageButtonText, styles.imageButtonTextDanger]}>Quitar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity style={styles.imagePickerButton} onPress={pickImage}>
+            <ImageIcon size={22} color={Colors.primary} />
+            <Text style={styles.imagePickerText}>Elegir una foto</Text>
+          </TouchableOpacity>
+        )}
       </View>
       <View style={styles.formGroup}>
         <Text style={styles.label}>Precio</Text>
@@ -1832,6 +1908,62 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textLight,
     marginTop: 4,
+  },
+  imagePickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.border,
+    borderRadius: 12,
+    padding: 18,
+    backgroundColor: Colors.surface,
+    marginTop: 8,
+  },
+  imagePickerText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: Colors.primary,
+  },
+  imagePreviewWrap: {
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    marginTop: 8,
+  },
+  imagePreview: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+  },
+  imagePreviewActions: {
+    flexDirection: 'row',
+    gap: 8,
+    padding: 10,
+  },
+  imageButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  imageButtonDanger: {
+    borderColor: Colors.danger,
+  },
+  imageButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  imageButtonTextDanger: {
+    color: Colors.danger,
   },
   categoryScroll: {
     marginTop: 8,

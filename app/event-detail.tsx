@@ -140,12 +140,15 @@ export default function EventDetailScreen() {
             { time: realEvent.startTime || '10:00', activity: 'Inicio del evento' },
             { time: realEvent.endTime || '12:00', activity: 'Cierre del evento' }
           ],
-          images: (realEvent.images && realEvent.images.length > 0) ? realEvent.images : []
+          // El backend guarda UNA foto en `image` (singular); la galería de
+          // esta pantalla trabaja con un array. Antes se leía `realEvent.images`
+          // (que no existe) y la foto nunca se mostraba.
+          images: realEvent.image ? [realEvent.image] : []
         };
 
         setEvent(transformedEvent as any);
       } else {
-        console.log('Event Detail: ⚠️ Event not found, using mock data');
+        console.log('Event Detail: ⚠️ Event not found');
         // Keep using mock event as fallback
       }
     } catch (error) {

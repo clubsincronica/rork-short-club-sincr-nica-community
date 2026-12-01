@@ -103,16 +103,44 @@ export default function ProfileScreen() {
 
   const activities: Activity[] = [];
 
+  /**
+   * Elige la foto de perfil y la deja como data-URI comprimido en
+   * `editedProfile.avatar`. `updateProfile` (user-store) la envía al backend
+   * en `PUT /api/users/:id`, así que persiste en Postgres; la URI local del
+   * device (`file://...`) no sirve porque se borra al cerrar la app.
+   */
   const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 1,
-    });
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.5,
+        base64: true,
+      });
 
-    if (!result.canceled) {
-      setEditedProfile({ ...editedProfile, avatar: result.assets[0].uri });
+      if (result.canceled) return;
+
+      const asset = result.assets?.[0];
+      if (!asset?.base64) {
+        Alert.alert('No se pudo leer la imagen', 'Probá con otra foto o con un formato JPG/PNG.');
+        return;
+      }
+
+      const mime = asset.mimeType || 'image/jpeg';
+      const dataUri = `data:${mime};base64,${asset.base64}`;
+
+      // El backend acepta bodies de hasta 12mb; frenamos antes de mandar
+      // algo que sabemos que va a ser rechazado.
+      if (dataUri.length > 5_000_000) {
+        Alert.alert('Foto muy pesada', 'Elegí una imagen de hasta 4 MB.');
+        return;
+      }
+
+      setEditedProfile({ ...editedProfile, avatar: dataUri });
+    } catch (error: any) {
+      console.error('Error picking avatar:', error);
+      Alert.alert('Error', 'No se pudo abrir la galería. Probá de nuevo.');
     }
   };
 

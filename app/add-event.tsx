@@ -10,8 +10,10 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -62,6 +64,13 @@ const DURATION_OPTIONS = [
   { label: '3 horas', value: 180 },
 ];
 
+/**
+ * Límite del data-URI que viaja en el body JSON. El backend acepta imágenes
+ * de hasta 4MB decodificadas (`MAX_IMAGE_BYTES` en services/image-url.ts);
+ * acá frenamos antes de mandar algo que sabemos que va a ser rechazado.
+ */
+const MAX_IMAGE_DATA_URI_CHARS = 5_000_000;
+
 export default function AddEventScreen() {
   const insets = useSafeAreaInsets();
   const { currentUser } = useUser();
@@ -86,6 +95,7 @@ export default function AddEventScreen() {
     maxParticipants: 10,
     price: 0,
     tags: '',
+    image: '',
     requiresApproval: false,
     allowCancellation: true,
     cancellationHours: 24,
@@ -113,6 +123,7 @@ export default function AddEventScreen() {
         maxParticipants: editingEvent.maxParticipants,
         price: editingEvent.price,
         tags: editingEvent.tags.join(', '),
+        image: editingEvent.image || '',
         requiresApproval: false, // Default values for new fields
         allowCancellation: true,
         cancellationHours: 24,
@@ -188,6 +199,45 @@ export default function AddEventScreen() {
     setCurrentStep(prev => Math.max(prev - 1, 1));
   };
 
+  /**
+   * Elige la foto del evento y la deja como data-URI en el formulario.
+   *
+   * Se comprime en el dispositivo (quality 0.5) porque viaja en el body JSON
+   * y se guarda en la columna `image` de la base de datos.
+   */
+  const pickEventImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.5,
+        base64: true,
+      });
+
+      if (result.canceled) return;
+
+      const asset = result.assets?.[0];
+      if (!asset?.base64) {
+        Alert.alert('No se pudo leer la imagen', 'Probá con otra foto o con un formato JPG/PNG.');
+        return;
+      }
+
+      const mime = asset.mimeType || 'image/jpeg';
+      const dataUri = `data:${mime};base64,${asset.base64}`;
+
+      if (dataUri.length > MAX_IMAGE_DATA_URI_CHARS) {
+        Alert.alert('Foto muy pesada', 'Elegí una imagen de hasta 4 MB.');
+        return;
+      }
+
+      setEventForm(prev => ({ ...prev, image: dataUri }));
+    } catch (error: any) {
+      console.error('Error picking event image:', error);
+      Alert.alert('Error', 'No se pudo abrir la galería. Probá de nuevo.');
+    }
+  };
+
   const handleSubmit = async () => {
     if (!currentUser || !canManageEvents(currentUser)) {
       Alert.alert('Permiso Requerido', 'Solo las cuentas del club y los proveedores de servicios pueden crear eventos.');
@@ -215,6 +265,9 @@ export default function AddEventScreen() {
         maxParticipants: eventForm.maxParticipants,
         price: eventForm.price,
         tags: eventForm.tags.split(',').map(t => t.trim()).filter(t => t),
+        // `CalendarEvent.image` es `string | undefined`; el store ya lo
+        // convierte en null al mandarlo al backend.
+        ...(eventForm.image ? { image: eventForm.image } : {}),
       };
 
       if (isEditing && editingEvent) {
@@ -308,6 +361,35 @@ export default function AddEventScreen() {
         <Text style={styles.characterCount}>
           {eventForm.description.length}/500 caracteres
         </Text>
+      </View>
+
+      <View style={styles.inputGroup}>
+        <Text style={styles.inputLabel}>Foto del evento</Text>
+        <Text style={styles.inputHint}>
+          Es lo primero que se ve en la app y en la web del club.
+        </Text>
+
+        {eventForm.image ? (
+          <View style={styles.imagePreviewWrap}>
+            <Image source={{ uri: eventForm.image }} style={styles.imagePreview} resizeMode="cover" />
+            <View style={styles.imagePreviewActions}>
+              <TouchableOpacity style={styles.imageButton} onPress={pickEventImage}>
+                <Text style={styles.imageButtonText}>Cambiar foto</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.imageButton, styles.imageButtonDanger]}
+                onPress={() => setEventForm(prev => ({ ...prev, image: '' }))}
+              >
+                <Text style={[styles.imageButtonText, styles.imageButtonTextDanger]}>Quitar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity style={styles.imagePickerButton} onPress={pickEventImage}>
+            <ImageIcon size={22} color={Colors.primary} />
+            <Text style={styles.imagePickerText}>Elegir una foto</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <View style={styles.inputGroup}>
@@ -779,6 +861,60 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textLight,
     marginTop: 4,
+  },
+  imagePickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.border,
+    borderRadius: 12,
+    padding: 18,
+    backgroundColor: Colors.surface,
+  },
+  imagePickerText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: Colors.primary,
+  },
+  imagePreviewWrap: {
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  imagePreview: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+  },
+  imagePreviewActions: {
+    flexDirection: 'row',
+    gap: 8,
+    padding: 10,
+  },
+  imageButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  imageButtonDanger: {
+    borderColor: Colors.danger,
+  },
+  imageButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  imageButtonTextDanger: {
+    color: Colors.danger,
   },
   categoryScroll: {
     marginTop: 8,
