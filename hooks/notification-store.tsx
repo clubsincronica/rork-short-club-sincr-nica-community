@@ -3,12 +3,26 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useUser } from '@/hooks/user-store';
 import { apiFetch } from '@/utils/apiClient';
 
+/**
+ * Tipos que genera el backend:
+ * - `reservation`: alta/aprobación/rechazo/confirmación de reservas
+ * - `payment`: pagos (MercadoPago)
+ * - `info` | `success` | `warning` | `error`: los que acepta POST /api/notifications
+ */
+export type NotificationType =
+    | 'reservation'
+    | 'payment'
+    | 'info'
+    | 'success'
+    | 'warning'
+    | 'error';
+
 export interface Notification {
     id: number;
     user_id: number;
     title: string;
     message: string;
-    type: 'info' | 'success' | 'warning' | 'error';
+    type: NotificationType;
     read: boolean;
     is_read?: boolean;
     created_at: string;

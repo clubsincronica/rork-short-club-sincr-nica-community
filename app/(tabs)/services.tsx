@@ -1,16 +1,33 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Linking, ActivityIndicator, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Star, Calendar, DollarSign, Users, ShoppingCart, Bell, MessageSquare, Clock, CreditCard, ChevronRight, Package, TrendingUp, AlertCircle, CheckCircle, Plus, QrCode, Building, RefreshCw } from 'lucide-react-native';
+import { Calendar, DollarSign, Users, Bell, MessageSquare, Clock, CreditCard, ChevronRight, AlertCircle, CheckCircle, Plus, QrCode, Building, RefreshCw } from 'lucide-react-native';
 import { useUser } from '@/hooks/user-store';
 import { useCalendar } from '@/hooks/calendar-store';
+import { useNotifications, Notification } from '@/hooks/notification-store';
 import { Colors } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
 
 import { router } from 'expo-router';
 
-type ServiceSection = 'overview' | 'calendar' | 'reservations' | 'cart' | 'followup' | 'notifications';
+type ServiceSection = 'overview' | 'calendar' | 'reservations' | 'notifications';
 type ReservationTab = 'pending' | 'confirmed' | 'closed';
+
+/** Fecha legible de una notificación ("Hace 5 min", "12/11, 18:30"). */
+function formatNotificationTime(iso?: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const diffMs = Date.now() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return 'Recién ahora';
+  if (diffMin < 60) return `Hace ${diffMin} min`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `Hace ${diffHours} h`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `Hace ${diffDays} d`;
+  return date.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+}
 
 /** Etiquetas y colores por estado de reserva (máquina de estados del backend). */
 const RESERVATION_STATUS_META: Record<
@@ -48,7 +65,6 @@ export default function ServicesScreen() {
   const stats = {
     totalEarnings: userEvents.reduce((sum, event) => sum + (event.price * event.currentParticipants), 0),
     totalBookings: userEvents.reduce((sum, event) => sum + event.currentParticipants, 0),
-    averageRating: 4.9, // This would come from reviews in a real app
     activeServices: userEvents.length,
   };
 
@@ -90,22 +106,12 @@ export default function ServicesScreen() {
     return time ? `${label} · ${time}` : label;
   };
 
-  const cartItems = [
-    { id: '1', service: 'Curso de Mindfulness', price: 250, quantity: 1, provider: 'Centro Luz' },
-    { id: '2', service: 'Kit de Cristales', price: 45, quantity: 2, provider: 'Tienda Mística' },
-  ];
-
-  const notifications = [
-    { id: '1', type: 'booking', title: 'Nueva Reserva', message: 'María García reservó una sesión de Reiki', time: 'Hace 5 min', unread: true },
-    { id: '2', type: 'payment', title: 'Pago Recibido', message: 'Has recibido $120 por Terapia Holística', time: 'Hace 2 horas', unread: true },
-    { id: '3', type: 'reminder', title: 'Recordatorio', message: 'Tienes una sesión en 30 minutos', time: 'Hace 3 horas', unread: false },
-    { id: '4', type: 'review', title: 'Nueva Reseña', message: 'Juan dejó una reseña de 5 estrellas', time: 'Ayer', unread: false },
-  ];
-
-  const followUpClients = [
-    { id: '1', name: 'Carlos Mendoza', lastSession: 'Hace 1 semana', service: 'Coaching Personal', notes: 'Seguimiento sobre objetivos' },
-    { id: '2', name: 'Laura Díaz', lastSession: 'Hace 2 semanas', service: 'Terapia de Sanación', notes: 'Verificar progreso' },
-  ];
+  const {
+    notifications: inboxNotifications,
+    unreadCount: unreadNotifications,
+    markAsRead: markNotificationRead,
+    markAllAsRead: markAllNotificationsRead,
+  } = useNotifications();
 
   // ── Acciones sobre las reservas ─────────────────────────────────────────
   const handleApproveReservation = async (reservationId: string) => {
@@ -251,9 +257,7 @@ export default function ServicesScreen() {
       <View style={styles.quickActions}>
         {renderSectionButton('calendar', <Calendar size={24} color={Colors.text} />, 'Mi Calendario', 'Ver disponibilidad y eventos', false)}
         {renderSectionButton('reservations', <Clock size={24} color={Colors.secondary} />, 'Administrar Reservas', pendingReservations.length === 1 ? '1 reserva pendiente' : `${pendingReservations.length} reservas pendientes`, true)}
-        {renderSectionButton('cart', <ShoppingCart size={24} color={Colors.accent} />, 'Carrito y Pagos', '2 items - $340', false)}
-        {renderSectionButton('followup', <MessageSquare size={24} color={Colors.accentLight} />, 'Seguimiento', '2 clientes para contactar', false)}
-        {renderSectionButton('notifications', <Bell size={24} color={Colors.warning} />, 'Notificaciones', '2 nuevas notificaciones', true)}
+        {renderSectionButton('notifications', <Bell size={24} color={Colors.warning} />, 'Notificaciones', unreadNotifications > 0 ? `${unreadNotifications} nuevas notificaciones` : 'Todo leído', unreadNotifications > 0)}
 
         <TouchableOpacity
           style={styles.sectionButton}
@@ -576,114 +580,6 @@ export default function ServicesScreen() {
     </View>
   );
 
-  const renderCart = () => (
-    <View style={styles.sectionContainer}>
-      <TouchableOpacity style={styles.backButton} onPress={() => setActiveSection('overview')}>
-        <ChevronRight size={20} color={Colors.text} style={styles.rotatedIcon} />
-        <Text style={styles.backButtonText}>Volver</Text>
-      </TouchableOpacity>
-      
-      <Text style={styles.sectionTitle}>Carrito y Pagos</Text>
-      
-      <View style={styles.cartSummary}>
-        <View style={styles.cartSummaryRow}>
-          <Text style={styles.cartSummaryLabel}>Subtotal</Text>
-          <Text style={styles.cartSummaryValue}>$340</Text>
-        </View>
-        <View style={styles.cartSummaryRow}>
-          <Text style={styles.cartSummaryLabel}>Comisión plataforma</Text>
-          <Text style={styles.cartSummaryValue}>-$34</Text>
-        </View>
-        <View style={[styles.cartSummaryRow, styles.cartSummaryTotal]}>
-          <Text style={styles.cartTotalLabel}>Total a recibir</Text>
-          <Text style={styles.cartTotalValue}>$306</Text>
-        </View>
-      </View>
-
-      <TouchableOpacity 
-        style={styles.primaryButton}
-        onPress={() => router.push('/payment')}
-      >
-        <CreditCard size={20} color={Colors.white} />
-        <Text style={styles.primaryButtonText}>Procesar Pago</Text>
-      </TouchableOpacity>
-
-      <Text style={styles.subsectionTitle}>Items en Carrito</Text>
-      {cartItems.map(item => (
-        <View key={item.id} style={styles.cartItem}>
-          <View style={styles.cartItemIcon}>
-            <Package size={20} color={Colors.text} />
-          </View>
-          <View style={styles.cartItemContent}>
-            <Text style={styles.cartItemTitle}>{item.service}</Text>
-            <Text style={styles.cartItemProvider}>{item.provider}</Text>
-            <View style={styles.cartItemFooter}>
-              <Text style={styles.cartItemQuantity}>Cantidad: {item.quantity}</Text>
-              <Text style={styles.cartItemPrice}>${item.price * item.quantity}</Text>
-            </View>
-          </View>
-        </View>
-      ))}
-
-      <View style={styles.paymentMethods}>
-        <Text style={styles.subsectionTitle}>Métodos de Pago</Text>
-        <TouchableOpacity style={styles.paymentMethod}>
-          <CreditCard size={20} color={Colors.text} />
-          <Text style={styles.paymentMethodText}>•••• 4242</Text>
-          <View style={styles.defaultBadge}>
-            <Text style={styles.defaultBadgeText}>Principal</Text>
-          </View>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  const renderFollowUp = () => (
-    <View style={styles.sectionContainer}>
-      <TouchableOpacity style={styles.backButton} onPress={() => setActiveSection('overview')}>
-        <ChevronRight size={20} color={Colors.text} style={styles.rotatedIcon} />
-        <Text style={styles.backButtonText}>Volver</Text>
-      </TouchableOpacity>
-      
-      <Text style={styles.sectionTitle}>Seguimiento de Clientes</Text>
-      
-      <View style={styles.followUpStats}>
-        <View style={styles.followUpStatCard}>
-          <TrendingUp size={20} color={Colors.success} />
-          <Text style={styles.followUpStatValue}>92%</Text>
-          <Text style={styles.followUpStatLabel}>Tasa de retención</Text>
-        </View>
-        <View style={styles.followUpStatCard}>
-          <Users size={20} color={Colors.text} />
-          <Text style={styles.followUpStatValue}>45</Text>
-          <Text style={styles.followUpStatLabel}>Clientes activos</Text>
-        </View>
-      </View>
-
-      <Text style={styles.subsectionTitle}>Clientes para Contactar</Text>
-      {followUpClients.map(client => (
-        <View key={client.id} style={styles.followUpCard}>
-          <View style={styles.followUpAvatar}>
-            <Text style={styles.followUpAvatarText}>{client.name.split(' ').map(n => n[0]).join('')}</Text>
-          </View>
-          <View style={styles.followUpContent}>
-            <Text style={styles.followUpName}>{client.name}</Text>
-            <Text style={styles.followUpService}>{client.service}</Text>
-            <Text style={styles.followUpTime}>Última sesión: {client.lastSession}</Text>
-            <Text style={styles.followUpNotes}>{client.notes}</Text>
-          </View>
-          <TouchableOpacity style={styles.followUpAction}>
-            <MessageSquare size={20} color={Colors.text} />
-          </TouchableOpacity>
-        </View>
-      ))}
-
-      <TouchableOpacity style={styles.secondaryButton}>
-        <Text style={styles.secondaryButtonText}>Ver Todos los Clientes</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
   const renderNotifications = () => (
     <View style={styles.sectionContainer}>
       <TouchableOpacity style={styles.backButton} onPress={() => setActiveSection('overview')}>
@@ -691,49 +587,74 @@ export default function ServicesScreen() {
         <Text style={styles.backButtonText}>Volver</Text>
       </TouchableOpacity>
       
-      <Text style={styles.sectionTitle}>Notificaciones y Mensajes</Text>
-      
-      <View style={styles.notificationSettings}>
-        <Text style={styles.subsectionTitle}>Configuración Rápida</Text>
-        <View style={styles.notificationToggle}>
-          <Text style={styles.notificationToggleText}>Push Notifications</Text>
-          <View style={styles.toggleSwitch}>
-            <View style={styles.toggleSwitchActive} />
-          </View>
-        </View>
-        <View style={styles.notificationToggle}>
-          <Text style={styles.notificationToggleText}>Email Notifications</Text>
-          <View style={styles.toggleSwitch}>
-            <View style={styles.toggleSwitchActive} />
-          </View>
-        </View>
+      <View style={styles.sectionHeaderWithAction}>
+        <Text style={styles.sectionTitle}>Notificaciones</Text>
+        {unreadNotifications > 0 && (
+          <TouchableOpacity
+            style={styles.markAllButton}
+            onPress={() => markAllNotificationsRead()}
+            testID="mark-all-notifications"
+          >
+            <Text style={styles.markAllButtonText}>Marcar todo leído</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      <Text style={styles.subsectionTitle}>Notificaciones Recientes</Text>
-      {notifications.map(notification => (
-        <TouchableOpacity key={notification.id} style={[styles.notificationCard, notification.unread && styles.notificationUnread]}>
-          <View style={[
-            styles.notificationIcon,
-            notification.type === 'booking' && styles.notificationIconBooking,
-            notification.type === 'payment' && styles.notificationIconPayment,
-            notification.type === 'reminder' && styles.notificationIconReminder,
-            notification.type === 'review' && styles.notificationIconReview,
-          ]}>
-            {notification.type === 'booking' && <Calendar size={20} color={Colors.white} />}
-            {notification.type === 'payment' && <DollarSign size={20} color={Colors.white} />}
-            {notification.type === 'reminder' && <Clock size={20} color={Colors.white} />}
-            {notification.type === 'review' && <Star size={20} color={Colors.white} />}
-          </View>
-          <View style={styles.notificationContent}>
-            <View style={styles.notificationHeader}>
-              <Text style={styles.notificationTitle}>{notification.title}</Text>
-              {notification.unread && <View style={styles.unreadDot} />}
+      {inboxNotifications.length === 0 ? (
+        <View style={styles.emptyEventsContainer}>
+          <Bell size={32} color={Colors.textLight} />
+          <Text style={styles.emptyEventsText}>No tenés notificaciones</Text>
+          <Text style={styles.emptyEventsSubtext}>
+            Vas a enterarte acá cuando haya reservas o pagos nuevos.
+          </Text>
+        </View>
+      ) : (
+        inboxNotifications.map((notification: Notification) => (
+          <TouchableOpacity
+            key={notification.id}
+            style={[
+              styles.notificationCard,
+              !notification.read && styles.notificationUnread,
+            ]}
+            onPress={() => {
+              if (!notification.read) markNotificationRead(notification.id);
+            }}
+            testID={`notification-${notification.id}`}
+          >
+            <View
+              style={[
+                styles.notificationIcon,
+                notification.type === 'reservation' && styles.notificationIconBooking,
+                notification.type === 'payment' && styles.notificationIconPayment,
+                notification.type === 'warning' && styles.notificationIconReminder,
+                notification.type === 'error' && styles.notificationIconReview,
+              ]}
+            >
+              {notification.type === 'payment' ? (
+                <DollarSign size={20} color={Colors.white} />
+              ) : notification.type === 'warning' ? (
+                <Clock size={20} color={Colors.white} />
+              ) : notification.type === 'success' ? (
+                <CheckCircle size={20} color={Colors.white} />
+              ) : notification.type === 'error' ? (
+                <AlertCircle size={20} color={Colors.white} />
+              ) : (
+                <Calendar size={20} color={Colors.white} />
+              )}
             </View>
-            <Text style={styles.notificationMessage}>{notification.message}</Text>
-            <Text style={styles.notificationTime}>{notification.time}</Text>
-          </View>
-        </TouchableOpacity>
-      ))}
+            <View style={styles.notificationContent}>
+              <View style={styles.notificationHeader}>
+                <Text style={styles.notificationTitle}>{notification.title}</Text>
+                {!notification.read && <View style={styles.unreadDot} />}
+              </View>
+              <Text style={styles.notificationMessage}>{notification.message}</Text>
+              <Text style={styles.notificationTime}>
+                {formatNotificationTime(notification.created_at)}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ))
+      )}
     </View>
   );
 
@@ -768,9 +689,9 @@ export default function ServicesScreen() {
                   <Text style={styles.statLabel}>Reservas</Text>
                 </View>
                 <View style={styles.statItem}>
-                  <Star size={20} color={Colors.textOnGold} />
-                  <Text style={styles.statValue}>{stats.averageRating}</Text>
-                  <Text style={styles.statLabel}>Calificación</Text>
+                  <Bell size={20} color={Colors.textOnGold} />
+                  <Text style={styles.statValue}>{unreadNotifications}</Text>
+                  <Text style={styles.statLabel}>Notificaciones</Text>
                 </View>
                 <View style={styles.statItem}>
                   <Calendar size={20} color={Colors.textOnGold} />
@@ -812,16 +733,6 @@ export default function ServicesScreen() {
           {activeSection === 'reservations' && (
             <ScrollView style={styles.sectionScrollContainer} showsVerticalScrollIndicator={false}>
               {renderReservations()}
-            </ScrollView>
-          )}
-          {activeSection === 'cart' && (
-            <ScrollView style={styles.sectionScrollContainer} showsVerticalScrollIndicator={false}>
-              {renderCart()}
-            </ScrollView>
-          )}
-          {activeSection === 'followup' && (
-            <ScrollView style={styles.sectionScrollContainer} showsVerticalScrollIndicator={false}>
-              {renderFollowUp()}
             </ScrollView>
           )}
           {activeSection === 'notifications' && (
@@ -1255,20 +1166,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.white,
   },
-  secondaryButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    marginVertical: 16,
+  markAllButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.primary,
   },
-  secondaryButtonText: {
-    fontSize: 16,
+  markAllButtonText: {
+    fontSize: 13,
     fontWeight: '600',
-    color: Colors.text,
+    color: Colors.primary,
   },
   calendarStats: {
     flexDirection: 'row',
@@ -1501,219 +1409,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: Colors.text,
-  },
-  cartSummary: {
-    backgroundColor: Colors.gold,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-  },
-  cartSummaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  cartSummaryLabel: {
-    fontSize: 14,
-    color: Colors.textOnGold,
-  },
-  cartSummaryValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textOnGold,
-  },
-  cartSummaryTotal: {
-    borderTopWidth: 1,
-    borderTopColor: Colors.text + '20',
-    paddingTop: 8,
-    marginTop: 8,
-    marginBottom: 0,
-  },
-  cartTotalLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.textOnGold,
-  },
-  cartTotalValue: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.textOnGold,
-  },
-  cartItem: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-  },
-  cartItemIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 8,
-    backgroundColor: Colors.primary + '20',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  cartItemContent: {
-    flex: 1,
-  },
-  cartItemTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  cartItemProvider: {
-    fontSize: 14,
-    color: Colors.textLight,
-    marginTop: 2,
-  },
-  cartItemFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  cartItemQuantity: {
-    fontSize: 14,
-    color: Colors.textLight,
-  },
-  cartItemPrice: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  paymentMethods: {
-    marginTop: 24,
-  },
-  paymentMethod: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-  },
-  paymentMethodText: {
-    flex: 1,
-    fontSize: 16,
-    color: Colors.text,
-  },
-  defaultBadge: {
-    backgroundColor: Colors.primary + '20',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  defaultBadgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  followUpStats: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 24,
-  },
-  followUpStatCard: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    gap: 12,
-  },
-  followUpStatValue: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  followUpStatLabel: {
-    fontSize: 12,
-    color: Colors.textLight,
-  },
-  followUpCard: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-  },
-  followUpAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  followUpAvatarText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: Colors.white,
-  },
-  followUpContent: {
-    flex: 1,
-  },
-  followUpName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  followUpService: {
-    fontSize: 14,
-    color: Colors.text,
-    marginTop: 2,
-  },
-  followUpTime: {
-    fontSize: 12,
-    color: Colors.textLight,
-    marginTop: 4,
-  },
-  followUpNotes: {
-    fontSize: 14,
-    color: Colors.text,
-    marginTop: 8,
-    fontStyle: 'italic',
-  },
-  followUpAction: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.primary + '20',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notificationSettings: {
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 24,
-  },
-  notificationToggle: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  notificationToggleText: {
-    fontSize: 16,
-    color: Colors.text,
-  },
-  toggleSwitch: {
-    width: 48,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Colors.success,
-    padding: 2,
-  },
-  toggleSwitchActive: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Colors.white,
-    marginLeft: 20,
   },
   notificationCard: {
     flexDirection: 'row',
