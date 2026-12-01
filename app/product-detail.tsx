@@ -34,6 +34,7 @@ import {
   Minus
 } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
+import { formatPrice } from '@/constants/currency';
 import { TouchableScale } from '@/components/TouchableScale';
 import { useProducts } from '@/hooks/products-store';
 import { useUser } from '@/hooks/user-store';
@@ -87,7 +88,17 @@ export default function ProductDetailScreen() {
           text: 'Agregar',
           onPress: () => {
             addToCart(product as any, quantity);
-            Alert.alert('¡Agregado!', `${quantity} producto${quantity > 1 ? 's' : ''} agregado${quantity > 1 ? 's' : ''} al carrito`);
+            Alert.alert(
+              '¡Agregado!',
+              `${quantity} producto${quantity > 1 ? 's' : ''} en el carrito`,
+              [
+                { text: 'Seguir comprando', style: 'cancel' },
+                {
+                  text: 'Ir al checkout',
+                  onPress: () => router.push({ pathname: '/checkout', params: { cart: 'products' } }),
+                },
+              ]
+            );
           }
         }
       ]
@@ -101,30 +112,16 @@ export default function ProductDetailScreen() {
       return;
     }
 
-    Alert.alert(
-      'Comprar Ahora',
-      `¿Proceder a comprar ${quantity} unidad${quantity > 1 ? 'es' : ''} por €${(product.price * quantity).toFixed(2)}?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Comprar',
-          onPress: () => {
-            router.push({
-              pathname: '/payment',
-              params: {
-                type: 'product',
-                id: product.id,
-                title: product.title,
-                price: product.price.toString(),
-                quantity: quantity.toString(),
-                providerId: product.providerId || product.seller?.id || '',
-                image: product.images?.[0] || ''
-              }
-            });
-          }
-        }
-      ]
-    );
+    // El checkout real crea la reserva contra el backend (precio y proveedor
+    // salen de la base) y el pago se formaliza con MercadoPago.
+    router.push({
+      pathname: '/checkout',
+      params: {
+        type: 'product',
+        id: String(product.id),
+        qty: String(quantity),
+      },
+    });
   };
 
   const handleContactSeller = () => {
@@ -252,9 +249,9 @@ export default function ProductDetailScreen() {
         <View style={styles.titleSection}>
           <Text style={styles.productTitle}>{product.title}</Text>
           <View style={styles.priceSection}>
-            <Text style={styles.currentPrice}>€{product.price.toFixed(2)}</Text>
+            <Text style={styles.currentPrice}>{formatPrice(product.price)}</Text>
             {product.originalPrice > product.price && (
-              <Text style={styles.originalPrice}>€{product.originalPrice.toFixed(2)}</Text>
+              <Text style={styles.originalPrice}>{formatPrice(product.originalPrice)}</Text>
             )}
           </View>
         </View>
@@ -397,7 +394,7 @@ export default function ProductDetailScreen() {
           style={styles.buyNowButton}
           onPress={handleBuyNow}
         >
-          <Text style={styles.buyNowText}>Comprar €{(product.price * quantity).toFixed(2)}</Text>
+          <Text style={styles.buyNowText}>Comprar {formatPrice(product.price * quantity)}</Text>
         </TouchableScale>
       </View>
 

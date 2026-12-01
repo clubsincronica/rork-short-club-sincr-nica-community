@@ -91,7 +91,7 @@ export default function ProfileScreen() {
     const fromUserReservations: Activity[] = userReservations.map((reservation) => ({
       id: `user-${reservation.id}`,
       type: 'booking',
-      title: reservation.event?.title || 'Reserva',
+      title: reservation.itemTitle || reservation.event?.title || 'Reserva',
       description: `${RESERVATION_ACTIVITY_LABEL[reservation.status] || reservation.status} · ${reservation.numberOfSpots} ${reservation.numberOfSpots === 1 ? 'lugar' : 'lugares'}`,
       date: reservation.createdAt,
       icon: Calendar,
@@ -100,7 +100,7 @@ export default function ProfileScreen() {
     const fromProviderReservations: Activity[] = providerReservations.map((reservation) => ({
       id: `provider-${reservation.id}`,
       type: 'booking',
-      title: reservation.event?.title || 'Reserva recibida',
+      title: reservation.itemTitle || reservation.event?.title || 'Reserva recibida',
       description: `${reservation.user?.name || 'Alguien'} reservó · ${RESERVATION_ACTIVITY_LABEL[reservation.status] || reservation.status}`,
       date: reservation.createdAt,
       icon: Users,

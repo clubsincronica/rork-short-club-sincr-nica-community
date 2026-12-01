@@ -92,9 +92,26 @@ export default function ServicesScreen() {
 
   const visibleReservations = reservationsByTab[reservationTab];
 
+  /**
+   * Etiqueta de la cantidad según el tipo de ítem del checkout unificado
+   * (lugares, turnos, unidades o noches).
+   */
+  const reservationQuantityLabel = (reservation: any) => {
+    const labels: Record<string, [string, string]> = {
+      event: ['lugar', 'lugares'],
+      service: ['turno', 'turnos'],
+      product: ['unidad', 'unidades'],
+      lodging: ['noche', 'noches'],
+    };
+    const pair = labels[reservation?.itemType] ?? ['lugar', 'lugares'];
+    return reservation?.numberOfSpots === 1 ? pair[0] : pair[1];
+  };
+
   const formatReservationDate = (reservation: any) => {
-    const date = reservation?.event?.date;
-    const time = reservation?.event?.startTime;
+    // El checkout es unificado: la fecha puede venir del snapshot genérico
+    // del ítem (servicio, alojamiento) o del evento.
+    const date = reservation?.itemDate || reservation?.event?.date;
+    const time = reservation?.itemTime || reservation?.event?.startTime;
     if (!date) return 'Fecha a confirmar';
     const [y, m, d] = String(date).split('-').map(Number);
     const parsed = y && m && d ? new Date(y, m - 1, d) : new Date(date);
@@ -289,7 +306,7 @@ export default function ServicesScreen() {
               </View>
               <View style={styles.activityContent}>
                 <Text style={styles.activityTitle}>
-                  {reservation.event?.title || 'Reserva'}
+                  {reservation.itemTitle || reservation.event?.title || 'Reserva'}
                 </Text>
                 <Text style={styles.activitySubtitle}>
                   {reservation.user?.name || 'Invitado'} ·{' '}
@@ -462,7 +479,7 @@ export default function ServicesScreen() {
               <View style={styles.reservationHeader}>
                 <View style={styles.reservationHeaderText}>
                   <Text style={styles.reservationService}>
-                    {reservation.event?.title || 'Reserva'}
+                    {reservation.itemTitle || reservation.event?.title || 'Reserva'}
                   </Text>
                   <Text style={styles.reservationClient}>
                     {reservation.user?.name || 'Invitado'}
@@ -497,11 +514,11 @@ export default function ServicesScreen() {
 
               <Text style={styles.reservationSpots}>
                 {reservation.numberOfSpots}{' '}
-                {reservation.numberOfSpots === 1 ? 'lugar' : 'lugares'}
+                {reservationQuantityLabel(reservation)}
                 {reservation.paymentStatus === 'paid'
                   ? ' · pago confirmado'
                   : reservation.paymentStatus === 'free'
-                    ? ' · evento gratuito'
+                    ? ' · sin costo'
                     : ''}
               </Text>
 

@@ -35,7 +35,6 @@ import { Colors } from '@/constants/colors';
 import { TouchableScale } from '@/components/TouchableScale';
 import { Service } from '@/types/user';
 import { ServiceReservationModal } from '@/components/ServiceReservationModal';
-import { useCalendar } from '@/hooks/calendar-store';
 import { useServices } from '@/hooks/services-store';
 import { useUser } from '@/hooks/user-store';
 
@@ -50,8 +49,6 @@ export default function ServiceDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
   const [showReservationModal, setShowReservationModal] = useState(false);
-
-  const { addEvent, createReservation } = useCalendar();
 
   useEffect(() => {
     console.log('Service Detail: Received params:', params);

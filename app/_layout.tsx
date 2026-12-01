@@ -99,7 +99,6 @@ function RootLayoutNav() {
       <Stack.Screen name="signup" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="calendar" options={{ presentation: 'modal', title: 'Mi Calendario' }} />
-      <Stack.Screen name="payment" options={{ presentation: 'modal', title: 'Pago' }} />
       <Stack.Screen name="checkout" options={{ presentation: 'modal', title: 'Checkout' }} />
       <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       <Stack.Screen name="settings" options={{ presentation: 'modal', title: 'Settings' }} />

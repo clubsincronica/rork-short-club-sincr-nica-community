@@ -46,7 +46,7 @@ const { width: screenWidth } = Dimensions.get('window');
 export default function EventDetailScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
-  const { events, createReservation, cancelReservation, checkoutReservation, reservations, isLoading: eventsLoading } = useCalendar();
+  const { events, cancelReservation, checkoutReservation, reservations, isLoading: eventsLoading } = useCalendar();
   const { currentUser } = useUser();
 
   const [event, setEvent] = useState<any>(null);
@@ -246,6 +246,7 @@ export default function EventDetailScreen() {
 
     // Toda reserva nace pendiente: el organizador la aprueba y, si tiene
     // costo, después se formaliza el pago con MercadoPago.
+    // La reserva se crea desde el checkout unificado.
     Alert.alert(
       'Confirmar Inscripción',
       `¿Inscribir ${spotsLabel} ${priceLabel}? Tu solicitud queda pendiente de aprobación del organizador.`,
@@ -253,28 +254,15 @@ export default function EventDetailScreen() {
         { text: 'Cancelar', style: 'cancel' },
         {
           text: 'Enviar solicitud',
-          onPress: async () => {
-            try {
-              const reservation = await createReservation(
-                event.id,
-                attendeeCount,
-                totalPrice === 0 ? 'free' : 'mercadopago'
-              );
-              if (!reservation) {
-                Alert.alert('Error', 'No se pudo crear la reserva. Inténtalo de nuevo.');
-                return;
-              }
-              setIsRegistered(true);
-              setReservationId(String(reservation.id));
-              setReservationStatus('pending');
-              Alert.alert(
-                'Solicitud enviada',
-                'El organizador tiene que aprobar tu reserva. Te avisamos por email cuando la confirme y te enviamos el link de pago.'
-              );
-              router.push('/calendar');
-            } catch (error: any) {
-              Alert.alert('Error', error?.message || 'No se pudo completar la inscripción.');
-            }
+          onPress: () => {
+            router.push({
+              pathname: '/checkout',
+              params: {
+                type: 'event',
+                id: String(event.id),
+                qty: String(attendeeCount),
+              },
+            });
           },
         },
       ]

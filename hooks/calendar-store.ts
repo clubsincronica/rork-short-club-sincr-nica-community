@@ -7,6 +7,7 @@ import {
   ReservationStatus,
   PaymentStatus,
   CartItem,
+  ReservationItemType,
   User,
   UserCalendarSettings,
 } from '@/types/user';
@@ -65,20 +66,33 @@ export function mapApiEvent(raw: any): CalendarEvent {
 
 function mapReservation(row: any, events: CalendarEvent[], currentUser: User | null): Reservation {
   const eventId = String(row?.event_id ?? row?.eventId ?? '');
+  const itemType = (row?.item_type ?? (row?.event_id ? 'event' : 'reservation')) as ReservationItemType;
+  const itemTitle = row?.item_title ?? row?.event_title ?? 'Reserva';
+  const itemDate = row?.item_date ?? row?.event_date ?? '';
+  const itemTime = row?.item_time ?? row?.event_start_time ?? '';
+  const itemLocation = row?.item_location ?? row?.event_location ?? '';
   const event =
     events.find((item) => item.id === eventId) ??
     mapApiEvent({
       id: eventId,
       providerId: row?.provider_id,
       provider_name: row?.provider_name,
-      title: row?.event_title ?? 'Evento',
+      title: itemTitle,
       price: row?.total_price,
+      date: itemDate,
+      startTime: itemTime,
+      location: itemLocation,
     });
 
   return {
     id: String(row?.id ?? ''),
     eventId,
     event,
+    itemType,
+    itemTitle,
+    itemDate,
+    itemTime,
+    itemLocation,
     userId: String(row?.user_id ?? currentUser?.id ?? ''),
     user: currentUser ?? normalizeUser({ id: row?.user_id }),
     status: (row?.status ?? 'pending') as ReservationStatus,
@@ -102,23 +116,33 @@ export function mapProviderReservation(
   events: CalendarEvent[]
 ): Reservation {
   const eventId = String(row?.event_id ?? row?.eventId ?? '');
+  const itemType = (row?.item_type ?? (row?.event_id ? 'event' : 'reservation')) as ReservationItemType;
+  const itemTitle = row?.item_title ?? row?.event_title ?? 'Reserva';
+  const itemDate = row?.item_date ?? row?.event_date ?? '';
+  const itemTime = row?.item_time ?? row?.event_start_time ?? '';
+  const itemLocation = row?.item_location ?? row?.event_location ?? '';
   const event =
     events.find((item) => item.id === eventId) ??
     mapApiEvent({
       id: eventId,
       providerId: row?.provider_id,
       provider_name: row?.provider_name,
-      title: row?.event_title ?? 'Evento',
+      title: itemTitle,
       price: row?.total_price,
-      date: row?.event_date,
-      startTime: row?.event_start_time,
-      location: row?.event_location,
+      date: itemDate,
+      startTime: itemTime,
+      location: itemLocation,
     });
 
   return {
     id: String(row?.id ?? ''),
     eventId,
     event,
+    itemType,
+    itemTitle,
+    itemDate,
+    itemTime,
+    itemLocation,
     userId: String(row?.user_id ?? ''),
     user: normalizeUser({
       id: row?.user_id,
@@ -375,32 +399,63 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
   }, []);
 
   // ── Reservas (backend real) ───────────────────────────────────────────────
-  const createReservation = useCallback(
-    async (eventId: string, numberOfSpots: number, paymentMethod: string) => {
+  /**
+   * Crea una reserva del checkout unificado.
+   *
+   * Sirve para los cuatro tipos de ítem (evento, servicio, producto y
+   * alojamiento). El precio y el proveedor los deriva el backend de la base:
+   * el cliente nunca los manda.
+   */
+  const createUnifiedReservation = useCallback(
+    async (payload: {
+      type: 'event' | 'service' | 'product' | 'lodging';
+      id: string;
+      quantity?: number;
+      date?: string;
+      endDate?: string;
+      time?: string;
+      guests?: number;
+      notes?: string;
+    }) => {
       if (!currentUser) throw new Error('Necesitás iniciar sesión para reservar.');
 
-      const event = events.find((item) => item.id === eventId);
-      if (!event) throw new Error('El evento ya no está disponible.');
+      const quantity = Math.max(1, payload.quantity ?? 1);
+      const body: Record<string, any> = { paymentMethod: 'mercadopago' };
+
+      if (payload.type === 'event') {
+        body.eventId = Number(payload.id);
+        body.numberOfSpots = quantity;
+      } else if (payload.type === 'service') {
+        body.serviceId = String(payload.id);
+        body.numberOfSpots = quantity;
+        body.scheduledDate = payload.date;
+        if (payload.time) body.scheduledTime = payload.time;
+      } else if (payload.type === 'product') {
+        body.productId = Number(payload.id);
+        body.quantity = quantity;
+      } else {
+        body.lodgingId = Number(payload.id);
+        body.checkIn = payload.date;
+        body.checkOut = payload.endDate;
+        body.guests = payload.guests ?? 1;
+        if (payload.notes) body.notes = payload.notes;
+      }
 
       const created = await apiRequest<any>('/api/reservations', {
         method: 'POST',
         auth: true,
-        body: {
-          eventId: Number(eventId),
-          providerId: Number(event.providerId),
-          numberOfSpots,
-          paymentMethod,
-        },
+        body,
       });
 
       await Promise.all([
-        fetchEvents().catch(() => undefined),
         fetchReservations().catch(() => undefined),
+        fetchProviderReservations().catch(() => undefined),
+        fetchEvents().catch(() => undefined),
       ]);
 
       return created;
     },
-    [currentUser, events, fetchEvents, fetchReservations]
+    [currentUser, fetchEvents, fetchProviderReservations, fetchReservations]
   );
 
   const cancelReservation = useCallback(
@@ -498,19 +553,6 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
     [settings]
   );
 
-  const checkoutCart = useCallback(
-    async (paymentMethod: string) => {
-      const created = [];
-      // Secuencial: evita carreras al actualizar cupos del mismo evento.
-      for (const item of cart) {
-        created.push(await createReservation(item.eventId, item.numberOfSpots, paymentMethod));
-      }
-      await clearCart();
-      return created;
-    },
-    [cart, createReservation, clearCart]
-  );
-
   // ── Derivados ─────────────────────────────────────────────────────────────
   const reservations = useMemo(
     () => reservationRows.map((row) => mapReservation(row, events, currentUser)),
@@ -573,14 +615,13 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
       addToCart,
       removeFromCart,
       clearCart,
-      createReservation,
+      createUnifiedReservation,
       cancelReservation,
       approveReservation,
       rejectReservation,
       confirmReservation,
       checkoutReservation,
       updateSettings,
-      checkoutCart,
       refreshEvents: fetchEvents,
       refreshReservations: fetchReservations,
       refreshProviderReservations: fetchProviderReservations,
@@ -604,14 +645,13 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
       addToCart,
       removeFromCart,
       clearCart,
-      createReservation,
+      createUnifiedReservation,
       cancelReservation,
       approveReservation,
       rejectReservation,
       confirmReservation,
       checkoutReservation,
       updateSettings,
-      checkoutCart,
       fetchEvents,
       fetchReservations,
       fetchProviderReservations,

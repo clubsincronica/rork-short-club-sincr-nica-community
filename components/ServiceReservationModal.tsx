@@ -1,8 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Alert } from 'react-native';
-import { X, Calendar, Clock, Users, Check, ShoppingCart } from '@/components/SmartIcons';
+import { X, Calendar, Clock, Users, Check } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
-import { useCalendar } from '@/hooks/calendar-store';
 import { router } from 'expo-router';
 
 interface ServiceReservationModalProps {
@@ -46,14 +45,12 @@ export function ServiceReservationModal({
   onClose, 
   service
 }: ServiceReservationModalProps) {
-  const { addToCart, events, addEvent, cart } = useCalendar();
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedSlot, setSelectedSlot] = useState<{
     startTime: string;
     endTime: string;
   } | null>(null);
   const [isBooking, setIsBooking] = useState(false);
-  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
 
   // Generate available dates with schedule-based time slots
   const availableDates = useMemo(() => {
@@ -146,98 +143,30 @@ export function ServiceReservationModal({
     }
 
     setIsBooking(true);
-    
+
     try {
-      // Find or create the event for this service slot
-      const eventId = `service-slot-${service.id}-${selectedDate}-${selectedSlot.startTime}`;
-      let existingEvent = events.find((e: any) => e.id === eventId);
-      
-      let finalEvent = existingEvent;
-      
-      if (!existingEvent) {
-        // Create a new event for this service slot
-        // Don't set ID - let addEvent generate it
-        const serviceProviderId = service.providerId || service.provider?.id || 'unknown';
-        
-        const newEvent = {
-          title: service.title,
-          description: service.description || '',
+      // La reserva del servicio se crea en el checkout unificado contra el
+      // backend real (precio y proveedor salen de la base). Antes se fabricaba
+      // un evento falso por cada turno, que además quedaba con el comprador
+      // como "proveedor".
+      onClose();
+      setSelectedDate('');
+      setSelectedSlot(null);
+
+      router.push({
+        pathname: '/checkout',
+        params: {
+          type: 'service',
+          id: String(service.id),
           date: selectedDate,
-          startTime: selectedSlot.startTime,
-          endTime: selectedSlot.endTime,
-          location: service.location || '',
-          isOnline: service.isOnline || false,
-          maxParticipants: 1,
-          currentParticipants: 0,
-          price: service.price,
-          category: 'otros' as any,
-          providerId: serviceProviderId, // Use the actual provider ID
-          tags: ['service-slot', `serviceId:${service.id}`],
-          duration: service.duration.toString(),
-          createdBy: serviceProviderId, // Use the actual provider ID
-          isServiceSlot: true,
-          serviceId: service.id,
-          provider: service.provider, // Pass the full provider object
-        };
-        
-        console.log('📝 Adding new event to calendar');
-        console.log('📝 Service providerId:', service.providerId);
-        console.log('📝 Service provider.id:', service.provider?.id);
-        console.log('📝 Using providerId:', serviceProviderId);
-        console.log('📝 Event provider name:', service.provider?.name);
-        // Add event to calendar - this will generate a proper ID
-        const addedEvent = await addEvent(newEvent);
-        if (addedEvent) {
-          finalEvent = addedEvent;
-          console.log('✅ Event added successfully with ID:', addedEvent.id);
-          console.log('✅ Event provider:', addedEvent.provider?.name);
-        } else {
-          throw new Error('Failed to add event');
-        }
-      } else {
-        console.log('✅ Found existing event:', existingEvent.id);
-      }
-      
-      if (!finalEvent || !finalEvent.id) {
-        throw new Error('Failed to create event');
-      }
-      
-      // Add to cart with the event object directly (no need to wait for state update)
-      console.log('🛒 Adding to cart:', finalEvent.id);
-      console.log('🛒 Cart before adding:', cart.length);
-      await addToCart(finalEvent.id, 1, finalEvent);
-      console.log('✅ Successfully added to cart');
-      console.log('🛒 Cart after adding should be:', cart.length + 1);
-      
-      // Show checkout modal
-      setShowCheckoutModal(true);
-      setIsBooking(false);
-      
+          time: selectedSlot.startTime,
+        },
+      });
     } catch (error) {
-      console.error('❌ Error adding to cart:', error);
-      Alert.alert('Error', 'No se pudo agregar al carrito. Inténtalo de nuevo.');
+      console.error('❌ Error al abrir el checkout:', error);
+      Alert.alert('Error', 'No se pudo abrir el checkout. Intentá de nuevo.');
       setIsBooking(false);
     }
-  };
-
-  const handleCheckoutNow = () => {
-    setShowCheckoutModal(false);
-    onClose();
-    setSelectedDate('');
-    setSelectedSlot(null);
-    // Navigate to cart in Profile tab
-    router.push('/payment');
-  };
-
-  const handleContinueShopping = () => {
-    setShowCheckoutModal(false);
-    onClose();
-    setSelectedDate('');
-    setSelectedSlot(null);
-    Alert.alert(
-      '✅ Agregado al Carrito',
-      'El servicio ha sido agregado a tu carrito. Puedes continuar explorando o ir a tu carrito para finalizar la compra.'
-    );
   };
 
   const formatDate = (dateString: string) => {
@@ -421,63 +350,11 @@ export function ServiceReservationModal({
                   styles.bookingButtonText,
                   (!selectedDate || !selectedSlot || isBooking) && styles.bookingButtonTextDisabled
                 ]}>
-                  {isBooking ? '⏳ Agregando al Carrito...' : '🛒 Agregar al Carrito'}
+                  {isBooking ? '⏳ Abriendo el checkout...' : '💳 Reservar y pagar'}
                 </Text>
               </TouchableOpacity>
         </ScrollView>
       </View>
-
-      {/* Checkout Confirmation Modal */}
-      <Modal
-        visible={showCheckoutModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowCheckoutModal(false)}
-      >
-        <View style={styles.checkoutOverlay}>
-          <View style={styles.checkoutModal}>
-            <View style={styles.checkoutHeader}>
-              <ShoppingCart size={32} color={Colors.gold} />
-              <Text style={styles.checkoutTitle}>✅ Agregado al Carrito</Text>
-            </View>
-            
-            <View style={styles.checkoutContent}>
-              <Text style={styles.checkoutText}>
-                El servicio "{service.title}" ha sido agregado a tu carrito.
-              </Text>
-              <Text style={styles.checkoutSubtext}>
-                📅 {formatDate(selectedDate)} a las {selectedSlot?.startTime}
-              </Text>
-              <Text style={styles.checkoutPrice}>
-                💰 ${service.price}
-              </Text>
-              <Text style={styles.cartInfo}>
-                🛒 Tienes {cart.length + 1} {cart.length === 0 ? 'item' : 'items'} en tu carrito
-              </Text>
-            </View>
-
-            <View style={styles.checkoutActions}>
-              <TouchableOpacity
-                style={styles.checkoutButtonPrimary}
-                onPress={handleCheckoutNow}
-              >
-                <Text style={styles.checkoutButtonPrimaryText}>
-                  💳 Ir a Pagar Ahora
-                </Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={styles.checkoutButtonSecondary}
-                onPress={handleContinueShopping}
-              >
-                <Text style={styles.checkoutButtonSecondaryText}>
-                  🔍 Continuar Explorando
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </Modal>
   );
 }
@@ -696,96 +573,5 @@ const styles = StyleSheet.create({
   },
   bookingButtonTextDisabled: {
     color: Colors.textLight,
-  },
-  // Checkout Modal Styles
-  checkoutOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  checkoutModal: {
-    backgroundColor: Colors.white,
-    borderRadius: 20,
-    width: '100%',
-    maxWidth: 400,
-    overflow: 'hidden',
-  },
-  checkoutHeader: {
-    backgroundColor: Colors.gold + '20',
-    padding: 24,
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  checkoutTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.text,
-    marginTop: 12,
-    textAlign: 'center',
-  },
-  checkoutContent: {
-    padding: 24,
-  },
-  checkoutText: {
-    fontSize: 16,
-    color: Colors.text,
-    textAlign: 'center',
-    marginBottom: 12,
-    lineHeight: 24,
-  },
-  checkoutSubtext: {
-    fontSize: 14,
-    color: Colors.textLight,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  checkoutPrice: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: Colors.gold,
-    textAlign: 'center',
-    marginVertical: 12,
-  },
-  cartInfo: {
-    fontSize: 14,
-    color: Colors.primary,
-    textAlign: 'center',
-    backgroundColor: Colors.primary + '10',
-    padding: 12,
-    borderRadius: 8,
-    marginTop: 12,
-  },
-  checkoutActions: {
-    padding: 20,
-    gap: 12,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  checkoutButtonPrimary: {
-    backgroundColor: Colors.gold,
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-  },
-  checkoutButtonPrimaryText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.textOnGold,
-  },
-  checkoutButtonSecondary: {
-    backgroundColor: Colors.background,
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  checkoutButtonSecondaryText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.text,
   },
 });

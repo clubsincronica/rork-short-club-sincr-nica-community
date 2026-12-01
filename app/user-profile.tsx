@@ -88,7 +88,7 @@ export default function UserProfileScreen() {
 
   // Store hooks for getting user content
   const { services } = useServices();
-  const { events, addEvent, createReservation } = useCalendar();
+  const { events } = useCalendar();
   const { products, getUserProducts } = useProducts();
 
   // Create user offerings array similar to Mi Tablero

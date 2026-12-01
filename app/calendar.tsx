@@ -14,6 +14,7 @@ import {
   FlatList,
   Image,
   Pressable,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -77,10 +78,9 @@ export default function CalendarScreen() {
     addToCart,
     removeFromCart,
     clearCart,
-    createReservation,
     cancelReservation,
     updateSettings,
-    checkoutCart,
+    checkoutReservation,
   } = useCalendar();
 
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -237,27 +237,42 @@ export default function CalendarScreen() {
   const handleCheckout = async () => {
     if (cart.length === 0) return;
 
-    Alert.alert(
-      'Confirmar Pago',
-      `Total: ${formatPrice(cartTotal)}\n¿Proceder con el pago?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Pagar',
-          onPress: async () => {
-            try {
-              const reservations = await checkoutCart('credit-card');
-              if (reservations) {
-                setIsCartModalVisible(false);
-                Alert.alert('Éxito', 'Reservas confirmadas. Te enviaremos los detalles por email.');
-              }
-            } catch (error: any) {
-              Alert.alert('Error', error?.message || 'No se pudieron confirmar las reservas.');
-            }
-          },
-        },
-      ]
-    );
+    // El checkout real crea las reservas contra el backend y de ahí sale el
+    // pago con MercadoPago: no hay un "pago" simulado acá.
+    setIsCartModalVisible(false);
+    router.push({ pathname: '/checkout', params: { cart: 'events' } });
+  };
+
+  /**
+   * Una reserva aprobada está esperando el pago: se pide el link de
+   * MercadoPago y se abre el checkout del proveedor.
+   */
+  const handlePayReservation = async (reservationId: string) => {
+    try {
+      const result: any = await checkoutReservation(reservationId);
+      const url = result?.init_point || result?.checkout_url;
+      if (!url) {
+        Alert.alert(
+          'Sin link de pago',
+          'No se pudo generar el link de MercadoPago. Intentá de nuevo en un momento.'
+        );
+        return;
+      }
+      await Linking.openURL(url);
+    } catch (error: any) {
+      Alert.alert(
+        'No se pudo iniciar el pago',
+        error?.message || 'Intentá de nuevo en un momento.'
+      );
+    }
+  };
+
+  const RESERVATION_STATUS_LABEL: Record<string, string> = {
+    pending: 'Pendiente',
+    approved: 'Aprobada',
+    confirmed: 'Confirmada',
+    rejected: 'Rechazada',
+    cancelled: 'Cancelada',
   };
 
   const resetEventForm = () => {
@@ -582,24 +597,30 @@ export default function CalendarScreen() {
                 .map(reservation => (
                   <View key={reservation.id} style={styles.reservationCard}>
                     <View style={styles.reservationHeader}>
-                      <Text style={styles.reservationTitle}>{reservation.event.title}</Text>
+                      <Text style={styles.reservationTitle}>
+                        {reservation.itemTitle || reservation.event.title}
+                      </Text>
                       <View style={[
                         styles.reservationStatus,
                         reservation.status === 'confirmed' && styles.reservationStatusConfirmed,
                         reservation.status === 'pending' && styles.reservationStatusPending,
                       ]}>
                         <Text style={styles.reservationStatusText}>
-                          {reservation.status === 'confirmed' ? 'Confirmado' : 'Pendiente'}
+                          {RESERVATION_STATUS_LABEL[reservation.status] ?? 'Pendiente'}
                         </Text>
                       </View>
                     </View>
                     <View style={styles.reservationDetails}>
-                      <Text style={styles.reservationDetail}>
-                        <CalendarIcon size={12} color={Colors.textLight} /> {reservation.event.date}
-                      </Text>
-                      <Text style={styles.reservationDetail}>
-                        <Clock size={12} color={Colors.textLight} /> {reservation.event.startTime}
-                      </Text>
+                      {reservation.itemDate ? (
+                        <Text style={styles.reservationDetail}>
+                          <CalendarIcon size={12} color={Colors.textLight} /> {reservation.itemDate}
+                        </Text>
+                      ) : null}
+                      {reservation.itemTime ? (
+                        <Text style={styles.reservationDetail}>
+                          <Clock size={12} color={Colors.textLight} /> {reservation.itemTime}
+                        </Text>
+                      ) : null}
                       <Text style={styles.reservationDetail}>
                         <Users size={12} color={Colors.textLight} /> {reservation.numberOfSpots} plaza(s)
                       </Text>
@@ -607,6 +628,15 @@ export default function CalendarScreen() {
                         <DollarSign size={12} color={Colors.textLight} /> {formatPrice(reservation.totalPrice)}
                       </Text>
                     </View>
+                    {reservation.status === 'approved' ? (
+                      <TouchableOpacity
+                        style={styles.payReservationButton}
+                        onPress={() => handlePayReservation(reservation.id)}
+                      >
+                        <CreditCard size={16} color={Colors.textOnGold} />
+                        <Text style={styles.payReservationText}>Completar pago</Text>
+                      </TouchableOpacity>
+                    ) : null}
                     <TouchableOpacity
                       style={styles.cancelReservationButton}
                       onPress={() => {
@@ -1321,6 +1351,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.danger,
     fontWeight: '500',
+  },
+  payReservationButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.gold,
+    borderRadius: 10,
+    paddingVertical: 10,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  payReservationText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.textOnGold,
   },
   settingItem: {
     flexDirection: 'row',

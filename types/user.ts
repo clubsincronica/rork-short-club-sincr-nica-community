@@ -127,6 +127,16 @@ export interface Reservation {
   id: string;
   eventId: string;
   event: CalendarEvent;
+  /**
+   * Checkout unificado: una reserva puede ser de un evento, un servicio, un
+   * producto o un alojamiento.
+   */
+  itemType: ReservationItemType;
+  /** Snapshot genérico del ítem (lo devuelve el backend). */
+  itemTitle: string;
+  itemDate: string;
+  itemTime: string;
+  itemLocation: string;
   userId: string;
   user: User;
   status: ReservationStatus;
@@ -137,6 +147,9 @@ export interface Reservation {
   createdAt: string;
   notes?: string;
 }
+
+/** Tipos de ítem que se pueden reservar o comprar con el checkout unificado. */
+export type ReservationItemType = 'event' | 'service' | 'product' | 'lodging' | 'reservation';
 
 /**
  * Estados de una reserva.

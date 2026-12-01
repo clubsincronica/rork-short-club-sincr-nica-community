@@ -17,7 +17,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useLodging } from '@/hooks/lodging-store';
-import { useCalendar } from '@/hooks/calendar-store';
 import {
   ArrowLeft,
   MapPin,
@@ -46,6 +45,7 @@ import {
   ChevronRight,
 } from '@/components/SmartIcons';
 import { Colors } from '@/constants/colors';
+import { formatPrice } from '@/constants/currency';
 import { TouchableScale } from '@/components/TouchableScale';
 
 const { width: screenWidth } = Dimensions.get('window');
@@ -55,11 +55,18 @@ const MONTHS = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
 ];
 
+/** `Date` → `YYYY-MM-DD` (el backend espera fechas sin hora). */
+function toIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export default function LodgingDetailScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const { lodgings: allLodgings } = useLodging();
-  const { addToCart } = useCalendar();
   const [isFavorite, setIsFavorite] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [checkInDate, setCheckInDate] = useState<Date | null>(null);
@@ -113,53 +120,25 @@ export default function LodgingDetailScreen() {
 
     Alert.alert(
       'Confirmar Reserva',
-      `¿Reservar ${nights} ${nights === 1 ? 'noche' : 'noches'} para ${guests} ${guests === 1 ? 'huésped' : 'huéspedes'} por €${totalPrice.toFixed(2)}?`,
+      `¿Reservar ${nights} ${nights === 1 ? 'noche' : 'noches'} para ${guests} ${guests === 1 ? 'huésped' : 'huéspedes'} por ${formatPrice(totalPrice)}?`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
           text: 'Reservar',
           onPress: () => {
-            // Create a calendar event-like object for the cart
-            const lodgingEvent = {
-              id: `lodging-${lodgingId}-${Date.now()}`,
-              title: `Alojamiento: ${displayLodging.title}`,
-              description: `${nights} ${nights === 1 ? 'noche' : 'noches'} - ${guests} ${guests === 1 ? 'huésped' : 'huéspedes'}`,
-              date: checkInDate.toISOString(),
-              startTime: '15:00', // Standard check-in time
-              endTime: '11:00', // Standard check-out time
-              duration: `${nights} ${nights === 1 ? 'noche' : 'noches'}`,
-              location: displayLodging.location || 'Por confirmar',
-              price: displayLodging.pricePerNight,
-              providerId: displayLodging.hostId,
-              provider: {
-                id: displayLodging.hostId,
-                name: displayLodging.host.name,
-                avatar: displayLodging.host.avatar,
+            // El checkout real crea la reserva contra el backend (las noches y
+            // el precio salen de la base) y el pago se formaliza con
+            // MercadoPago.
+            router.push({
+              pathname: '/checkout',
+              params: {
+                type: 'lodging',
+                id: String(displayLodging.id),
+                date: toIsoDate(checkInDate),
+                endDate: toIsoDate(checkOutDate),
+                guests: String(guests),
               },
-              createdBy: displayLodging.host.name,
-              category: 'lodging',
-              image: displayLodging.images[0] || '',
-              isOnline: false,
-              capacity: displayLodging.maxGuests,
-              attendees: [],
-              isPublic: true,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
-
-            // Add to cart
-            addToCart(lodgingEvent.id, nights, lodgingEvent as any);
-
-            Alert.alert(
-              '¡Agregado al Carrito!',
-              'Tu reserva ha sido agregada al carrito. Procede al pago para confirmar.',
-              [
-                {
-                  text: 'Ver Carrito',
-                  onPress: () => router.push('/payment')
-                }
-              ]
-            );
+            });
           }
         }
       ]
@@ -429,7 +408,7 @@ export default function LodgingDetailScreen() {
           <View style={styles.priceSection}>
             <View style={styles.priceInfo}>
               <View style={styles.priceRow}>
-                <Text style={styles.currentPrice}>€{displayLodging.pricePerNight.toFixed(2)}</Text>
+                <Text style={styles.currentPrice}>{formatPrice(displayLodging.pricePerNight)}</Text>
               </View>
               <Text style={styles.priceUnit}>por noche</Text>
             </View>
@@ -463,17 +442,13 @@ export default function LodgingDetailScreen() {
           <View style={styles.bookingSummary}>
             <Text style={styles.summaryTitle}>Resumen de la estancia</Text>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>€{displayLodging.pricePerNight.toFixed(2)} x {nights} noches</Text>
-              <Text style={styles.summaryValue}>€{(displayLodging.pricePerNight * nights).toFixed(2)}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Tarifa de limpieza</Text>
-              <Text style={styles.summaryValue}>€15.00</Text>
+              <Text style={styles.summaryLabel}>{formatPrice(displayLodging.pricePerNight)} x {nights} noches</Text>
+              <Text style={styles.summaryValue}>{formatPrice(displayLodging.pricePerNight * nights)}</Text>
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>
               <Text style={styles.summaryTotal}>Total</Text>
-              <Text style={styles.summaryTotalValue}>€{(displayLodging.pricePerNight * nights + 15).toFixed(2)}</Text>
+              <Text style={styles.summaryTotalValue}>{formatPrice(displayLodging.pricePerNight * nights)}</Text>
             </View>
           </View>
 
