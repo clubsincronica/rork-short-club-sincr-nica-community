@@ -749,8 +749,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 16,
     paddingHorizontal: 18,
-    backgroundColor: '#2c6d85',
-    shadowColor: '#2c6d85',
+    // `#2c6d85` con texto claro daba 3.66:1 (no llegaba a WCAG AA).
+    // `#1d3e4b` (deep) sube el contraste a >7:1 manteniendo el tono cielo.
+    backgroundColor: Colors.deep,
+    shadowColor: Colors.deep,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 10,
