@@ -363,6 +363,17 @@ export default function CalendarScreen() {
 
     return (
       <View style={styles.eventCard}>
+        {item.image ? (
+          // La foto del evento: antes no se renderizaba en la agenda y sólo se
+          // veía (a veces) en el detalle. `item.image` llega como URL pública
+          // (`/api/events/:id/image`) desde el backend.
+          <Image
+            source={{ uri: item.image }}
+            style={styles.eventCover}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+          />
+        ) : null}
         <View style={styles.eventHeader}>
           <View style={styles.eventTime}>
             <Clock size={14} color={Colors.text} />
@@ -1065,9 +1076,9 @@ const styles = StyleSheet.create({
   },
   calendarContainer: {
     backgroundColor: Colors.surface,
-    margin: 16,
+    margin: 12,
     borderRadius: 16,
-    padding: 16,
+    padding: 12,
     shadowColor: Colors.shadow,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -1078,21 +1089,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 8,
   },
   calendarMonth: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '600',
     color: Colors.text,
   },
   calendarWeekdays: {
     flexDirection: 'row',
-    marginBottom: 10,
+    marginBottom: 4,
   },
   calendarWeekday: {
     flex: 1,
     textAlign: 'center',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: Colors.textLight,
   },
@@ -1102,7 +1113,10 @@ const styles = StyleSheet.create({
   },
   calendarDay: {
     width: '14.28%',
-    aspectRatio: 1,
+    // Antes `aspectRatio: 1`: en un teléfono la celda medía ~46px y la
+    // grilla del mes se comía media pantalla. Con altura fija la grilla
+    // ocupa la mitad y la agenda del día queda a la vista.
+    height: 34,
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
@@ -1112,14 +1126,14 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   calendarDaySelected: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.gold,
     borderRadius: 8,
   },
   calendarDayOtherMonth: {
-    opacity: 0.3,
+    opacity: 0.45,
   },
   calendarDayText: {
-    fontSize: 14,
+    fontSize: 13,
     color: Colors.text,
   },
   calendarDayTextToday: {
@@ -1127,15 +1141,15 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   calendarDayTextSelected: {
-    color: Colors.white,
-    fontWeight: '600',
+    color: Colors.textOnGold,
+    fontWeight: '700',
   },
   calendarDayTextOtherMonth: {
     color: Colors.textLight,
   },
   calendarDayDot: {
     position: 'absolute',
-    bottom: 4,
+    bottom: 3,
     width: 4,
     height: 4,
     borderRadius: 2,
@@ -1149,7 +1163,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
   },
   selectedDateTitle: {
     fontSize: 20,
@@ -1191,11 +1205,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
+    overflow: 'hidden',
     shadowColor: Colors.shadow,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 2,
+  },
+  eventCover: {
+    width: '100%',
+    height: 120,
+    borderRadius: 10,
+    marginBottom: 12,
+    backgroundColor: Colors.surfaceStrong,
   },
   eventHeader: {
     flexDirection: 'row',

@@ -186,6 +186,7 @@ export function DatePickerModal({
 
           <View style={styles.header}>
             <TouchableOpacity
+              style={styles.navButton}
               onPress={() =>
                 setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1))
               }
@@ -193,12 +194,26 @@ export function DatePickerModal({
               accessibilityRole="button"
               accessibilityLabel="Mes anterior"
             >
-              <ChevronLeft size={24} color={Colors.primary} />
+              <ChevronLeft size={22} color={Colors.text} />
             </TouchableOpacity>
-            <Text style={styles.monthLabel} accessibilityRole="header">
-              {MONTHS_ES[currentMonth.getMonth()]} {currentMonth.getFullYear()}
-            </Text>
+            <View style={styles.headerCenter}>
+              <Text style={styles.monthLabel} accessibilityRole="header">
+                {MONTHS_ES[currentMonth.getMonth()]} {currentMonth.getFullYear()}
+              </Text>
+              <Text style={styles.selectedSummary} accessibilityLiveRegion="polite">
+                {mode === 'single'
+                  ? selected
+                    ? `Elegido: ${formatDateAR(selected)}`
+                    : 'Elegí un día'
+                  : rangeStart
+                    ? `Desde ${formatDateAR(rangeStart)}${
+                        rangeEnd ? ` hasta ${formatDateAR(rangeEnd)}` : ''
+                      }`
+                    : 'Elegí el check-in'}
+              </Text>
+            </View>
             <TouchableOpacity
+              style={styles.navButton}
               onPress={() =>
                 setCurrentMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1))
               }
@@ -206,9 +221,30 @@ export function DatePickerModal({
               accessibilityRole="button"
               accessibilityLabel="Mes siguiente"
             >
-              <ChevronRight size={24} color={Colors.primary} />
+              <ChevronRight size={22} color={Colors.text} />
             </TouchableOpacity>
           </View>
+
+          {/* Atajo al día de hoy: en el flujo de creación casi siempre se
+              quiere la fecha actual o la próxima, y antes había que buscar el
+              día a mano en la grilla. */}
+          <TouchableOpacity
+            style={styles.todayButton}
+            onPress={() => {
+              const now = new Date();
+              setCurrentMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+              if (mode === 'single') {
+                setSelected(toIsoDate(now));
+              } else if (!rangeStart || rangeEnd) {
+                setRangeStart(toIsoDate(now));
+                setRangeEnd(null);
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Seleccionar hoy"
+          >
+            <Text style={styles.todayButtonText}>Hoy</Text>
+          </TouchableOpacity>
 
           <View style={styles.weekdays}>
             {WEEKDAYS_ES.map((day) => (
@@ -299,12 +335,13 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   content: {
-    backgroundColor: Colors.surface,
+    // Opaque a propósito: con `Colors.surface` (8% de blanco) el modal
+    // dejaba ver el fondo de la app y la grilla del mes se volvía ilegible.
+    backgroundColor: Colors.panel,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    padding: 20,
+    padding: 16,
     maxHeight: '85%',
-    minHeight: 460,
   },
   title: {
     fontSize: 18,
@@ -337,7 +374,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: Colors.primary + '15',
+    // `Colors.primary` es el mismo azul del panel: el badge se fundía con el
+    // fondo. Ahora es vidrio sobre el panel opaco.
+    backgroundColor: Colors.surfaceStrong,
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
     borderRadius: 8,
   },
   nightsValue: {
@@ -354,25 +395,61 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 10,
+  },
+  navButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Antes el chevron era `Colors.primary` (#16293a) sobre un fondo oscuro:
+    // prácticamente invisible. Ahora es texto claro sobre un botón de vidrio.
+    backgroundColor: Colors.surfaceStrong,
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
+  },
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center',
     paddingHorizontal: 8,
   },
   monthLabel: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
     color: Colors.text,
-    flex: 1,
     textAlign: 'center',
+  },
+  selectedSummary: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.clay,
+    marginTop: 2,
+  },
+  todayButton: {
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 999,
+    marginBottom: 10,
+    backgroundColor: Colors.surfaceStrong,
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
+  },
+  todayButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.text,
   },
   weekdays: {
     flexDirection: 'row',
-    marginBottom: 10,
+    marginBottom: 6,
     paddingHorizontal: 4,
   },
   weekday: {
     width: '14.28%',
     textAlign: 'center',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: Colors.textSecondary,
   },
@@ -386,36 +463,38 @@ const styles = StyleSheet.create({
   },
   day: {
     width: '14.28%',
-    aspectRatio: 1,
+    // Altura fija en vez de `aspectRatio: 1`: la grilla era un cuadrado
+    // gigante que había que scrolear para llegar al botón de confirmar.
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 10,
   },
   dayToday: {
     borderWidth: 2,
-    borderColor: Colors.primary,
+    borderColor: Colors.border,
   },
   daySelected: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.gold,
   },
   dayInRange: {
-    backgroundColor: Colors.primary + '20',
+    backgroundColor: Colors.surfaceStrong,
   },
   dayPast: {
-    opacity: 0.3,
+    opacity: 0.45,
   },
   dayOtherMonth: {
-    opacity: 0.3,
+    opacity: 0.45,
   },
   dayText: {
-    fontSize: 15,
+    fontSize: 14,
     color: Colors.text,
   },
   dayTextToday: {
     fontWeight: '700',
   },
   dayTextSelected: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontWeight: '700',
   },
   dayTextOtherMonth: {
@@ -424,7 +503,7 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     gap: 12,
-    marginTop: 16,
+    marginTop: 14,
   },
   action: {
     flex: 1,
