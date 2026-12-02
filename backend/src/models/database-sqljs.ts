@@ -3,6 +3,7 @@ import initSqlJs, { Database } from 'sql.js';
 import fs from 'fs';
 import path from 'path';
 import { CLUB_SUPERUSER_EMAILS } from '../config/club-admin';
+import { ensureServicesSchema } from '../db/schema-migrations';
 
 // Helper function to convert row array to object (used by SQL.js)
 function rowToObject(columns: string[], values: any[]): any {
@@ -270,6 +271,12 @@ export async function initializeDatabase() {
           updated_at TIMESTAMP DEFAULT NOW()
         )
       `);
+
+      // `CREATE TABLE IF NOT EXISTS` no agrega columnas a una tabla existente:
+      // la de prod quedó con el esquema viejo y `createService` insertaba
+      // `rating`/`review_count` -> 500 al crear un servicio. La migración es
+      // idempotente, así que se puede llamar en cada arranque.
+      await ensureServicesSchema((message) => console.log(message));
 
       await pgClient.query(`
         CREATE TABLE IF NOT EXISTS lodging (
@@ -1089,6 +1096,49 @@ export const messageQueries = usePostgres ? {
 
 // Compatibility query exports for legacy routes.
 // These endpoints are mounted in server.ts and must exist for TypeScript builds.
+// Compatibility query exports for legacy routes.
+// These endpoints are mounted in server.ts and must exist for TypeScript builds.
+
+/**
+ * Normaliza una fila de `services` al shape que usa el front.
+ *
+ * El front consume camelCase (`startDate`, `isScheduled`, `schedule`,
+ * `isActive`, `maxParticipants`, `availableSpots`, `permissions`) pero la
+ * tabla guarda snake_case. Antes `schedule`/`startDate` NO venían, así que
+ * la agenda del servicio se perdía al mostrarlo.
+ */
+function mapServiceRow(row: any): any {
+  const parseJson = (value: any, fallback: any) => {
+    if (value == null) return fallback;
+    if (typeof value !== 'string') return value;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return fallback;
+    }
+  };
+
+  return {
+    ...row,
+    providerId: row.provider_id,
+    isOnline: row.is_online,
+    reviewCount: row.review_count ?? 0,
+    rating: row.rating ?? 0,
+    images: parseJson(row.images, []),
+    tags: parseJson(row.tags, []),
+    startDate: row.start_date ?? undefined,
+    endDate: row.end_date ?? undefined,
+    isScheduled: row.is_scheduled ?? false,
+    schedule: parseJson(row.schedule, []),
+    isActive: row.is_active ?? true,
+    maxParticipants: row.max_participants ?? 10,
+    availableSpots: row.available_spots ?? 10,
+    permissions: parseJson(row.permissions, null),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
 export const serviceQueries: any = usePostgres ? {
   getAllServices: async () => {
     const rows = await pgClient.query(`
@@ -1098,27 +1148,13 @@ export const serviceQueries: any = usePostgres ? {
       WHERE s.status = 'active'
       ORDER BY s.created_at DESC
     `);
-    return rows.map((row: any) => ({
-      ...row,
-      providerId: row.provider_id,
-      isOnline: row.is_online,
-      reviewCount: row.review_count,
-      images: row.images ? JSON.parse(row.images) : [],
-      tags: row.tags ? JSON.parse(row.tags) : []
-    }));
+    return rows.map(mapServiceRow);
   },
   getServicesByProvider: async (userId: number) => {
     const rows = await pgClient.query(`
       SELECT * FROM services WHERE provider_id = $1 ORDER BY created_at DESC
     `, [userId]);
-    return rows.map((row: any) => ({
-      ...row,
-      providerId: row.provider_id,
-      isOnline: row.is_online,
-      reviewCount: row.review_count,
-      images: row.images ? JSON.parse(row.images) : [],
-      tags: row.tags ? JSON.parse(row.tags) : []
-    }));
+    return rows.map(mapServiceRow);
   },
   getServiceById: async (id: number) => {
     const rows = await pgClient.query(`
@@ -1128,33 +1164,41 @@ export const serviceQueries: any = usePostgres ? {
       WHERE s.id = $1
     `, [id]);
     if (!rows[0]) return null;
-    const row = rows[0];
-    return {
-      ...row,
-      providerId: row.provider_id,
-      isOnline: row.is_online,
-      reviewCount: row.review_count,
-      images: row.images ? JSON.parse(row.images) : [],
-      tags: row.tags ? JSON.parse(row.tags) : []
-    };
+    return mapServiceRow(rows[0]);
   },
   createService: async (service: any) => {
+    // Se persisten también las columnas de agenda y las de capacidad/permisos:
+    // el front ya las envía y antes se descartaban en silencio.
     const res = await pgClient.query(
       `INSERT INTO services (
         provider_id, title, description, category, price, duration, location,
-        is_online, rating, review_count, images, tags, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        is_online, rating, review_count, images, tags, status,
+        start_date, end_date, is_scheduled, schedule, is_active,
+        max_participants, available_spots, permissions
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+                $14, $15, $16, $17, $18, $19, $20, $21)
       RETURNING id`,
       [
         service.providerId, service.title, service.description, service.category, service.price,
         service.duration, service.location, service.isOnline ?? false, service.rating ?? 0,
         service.reviewCount ?? 0, JSON.stringify(service.images || []),
-        JSON.stringify(service.tags || []), service.status ?? 'active'
+        JSON.stringify(service.tags || []),
+        service.status ?? (service.isActive === false ? 'inactive' : 'active'),
+        service.startDate ?? service.start_date ?? null,
+        service.endDate ?? service.end_date ?? null,
+        service.isScheduled ?? service.is_scheduled ?? false,
+        JSON.stringify(service.schedule || []),
+        service.isActive ?? service.is_active ?? true,
+        service.maxParticipants ?? service.max_participants ?? 10,
+        service.availableSpots ?? service.available_spots ?? 10,
+        service.permissions ? JSON.stringify(service.permissions) : null
       ]
     );
     return { lastID: res[0]?.id ?? null };
   },
   updateService: async (id: number, patch: any) => {
+    // El front manda camelCase (`isOnline`, `isScheduled`, `startDate`...) y el
+    // backend leía snake_case: los cambios se perdían.
     await pgClient.query(`
       UPDATE services SET
         title = COALESCE($1, title),
@@ -1167,13 +1211,30 @@ export const serviceQueries: any = usePostgres ? {
         images = COALESCE($8, images),
         tags = COALESCE($9, tags),
         status = COALESCE($10, status),
+        start_date = COALESCE($11, start_date),
+        end_date = COALESCE($12, end_date),
+        is_scheduled = COALESCE($13, is_scheduled),
+        schedule = COALESCE($14, schedule),
+        is_active = COALESCE($15, is_active),
+        max_participants = COALESCE($16, max_participants),
+        available_spots = COALESCE($17, available_spots),
+        permissions = COALESCE($18, permissions),
         updated_at = NOW()
-      WHERE id = $11
+      WHERE id = $19
     `, [
       patch.title, patch.description, patch.category, patch.price, patch.duration,
-      patch.location, patch.is_online,
+      patch.location, patch.isOnline ?? patch.is_online ?? null,
       patch.images ? JSON.stringify(patch.images) : null,
-      patch.tags ? JSON.stringify(patch.tags) : null, patch.status, id
+      patch.tags ? JSON.stringify(patch.tags) : null, patch.status ?? null,
+      patch.startDate ?? patch.start_date ?? null,
+      patch.endDate ?? patch.end_date ?? null,
+      patch.isScheduled ?? patch.is_scheduled ?? null,
+      patch.schedule ? JSON.stringify(patch.schedule) : null,
+      patch.isActive ?? patch.is_active ?? null,
+      patch.maxParticipants ?? patch.max_participants ?? null,
+      patch.availableSpots ?? patch.available_spots ?? null,
+      patch.permissions ? JSON.stringify(patch.permissions) : null,
+      id
     ]);
   },
   deleteService: async (id: number) => {

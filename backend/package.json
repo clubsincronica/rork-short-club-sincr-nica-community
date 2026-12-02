@@ -16,6 +16,7 @@
     "db:init": "ts-node src/models/init-db.ts",
     "migrate:pg": "npx ts-node src/scripts/migrate-to-postgres.ts",
     "migrate:roles": "npx ts-node src/scripts/migrate-add-roles.ts",
+    "migrate:services": "npm run build && node dist/scripts/migrate-services-schema.js",
     "create:superuser": "npx ts-node src/scripts/create-superuser.ts",
     "test": "jest",
     "test:watch": "jest --watch",
