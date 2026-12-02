@@ -235,12 +235,18 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
 
       if (!start || !end) return [];
 
-      const current = new Date(start);
+      // Si el rango viene invertido (fecha fin antes de la fecha inicio), el
+      // while no it'da una sola vez y el servicio quedaba SIN agenda para
+      // reservar. Se invierte el rango en vez de devolver una lista vacía.
+      const from = start <= end ? start : end;
+      const to = start <= end ? end : start;
+
+      const current = new Date(from);
       // Safety cap: max 90 days to prevent infinite loops or memory issues
       const maxDays = 90;
       let dayCount = 0;
 
-      while (current <= end && dayCount < maxDays) {
+      while (current <= to && dayCount < maxDays) {
         dates.push(new Date(current));
         current.setDate(current.getDate() + 1);
         dayCount++;
@@ -258,7 +264,14 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
 
     const events: any[] = [];
-    const dates = generateDatesBetween(service.startDate, service.endDate);
+    // La ventana del servicio arranca en `startDate`, pero si ese dia ya
+    // paso se genera desde HOY: si no, los 90 dias de la ventana caian
+    // enteros en el pasado y el servicio no tenia ningun turno reservable.
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const inicio = dateFromIso(service.startDate);
+    const desde = inicio && inicio > hoy ? inicio : hoy;
+    const dates = generateDatesBetween(toIsoDate(desde), service.endDate);
     
     dates.forEach(date => {
       const dayOfWeek = date.getDay();
