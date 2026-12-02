@@ -3,7 +3,7 @@ import initSqlJs, { Database } from 'sql.js';
 import fs from 'fs';
 import path from 'path';
 import { CLUB_SUPERUSER_EMAILS } from '../config/club-admin';
-import { publicImageUrl } from '../services/image-url';
+import { publicImageUrl, imageEndpointPath, isDataUriImage } from '../services/image-url';
 import { ensureServicesSchema } from '../db/schema-migrations';
 
 // Helper function to convert row array to object (used by SQL.js)
@@ -1454,7 +1454,12 @@ export const eventQueries = usePostgres ? {
       tags: row.tags ? JSON.parse(row.tags) : [],
       // La foto se guarda como data-URI; acá se expone como URL pública para
       // que `GET /api/events` no devuelva todos los binarios.
-      image: publicImageUrl('events', row.id, row.image),
+      // Si no hay `API_BASE_URL` se devuelve la RUTA relativa: antes se
+      // devolvía `null` y la foto se perdía en silencio (la columna estaba
+      // llena, pero la API no devolvía ninguna URL).
+      image:
+        publicImageUrl('events', row.id, row.image) ??
+        (isDataUriImage(row.image) ? imageEndpointPath('events', row.id) : null),
       // Punto de encuentro (email de confirmación)
       meetingPoint: row.meeting_point,
       includeLocationInEmail: row.include_location_in_email !== false,
@@ -1487,7 +1492,9 @@ export const eventQueries = usePostgres ? {
       maxParticipants: row.max_participants,
       currentParticipants: row.current_participants,
       tags: row.tags ? JSON.parse(row.tags) : [],
-      image: publicImageUrl('events', row.id, row.image),
+      image:
+        publicImageUrl('events', row.id, row.image) ??
+        (isDataUriImage(row.image) ? imageEndpointPath('events', row.id) : null),
       meetingPoint: row.meeting_point,
       includeLocationInEmail: row.include_location_in_email !== false
     }));
@@ -1513,7 +1520,9 @@ export const eventQueries = usePostgres ? {
       maxParticipants: row.max_participants,
       currentParticipants: row.current_participants,
       tags: row.tags ? JSON.parse(row.tags) : [],
-      image: publicImageUrl('events', row.id, row.image),
+      image:
+        publicImageUrl('events', row.id, row.image) ??
+        (isDataUriImage(row.image) ? imageEndpointPath('events', row.id) : null),
       meetingPoint: row.meeting_point,
       includeLocationInEmail: row.include_location_in_email !== false
     };
@@ -1593,7 +1602,12 @@ function productImageUrls(row: any): string[] {
   // Lo demás (rutas `file://` del device, URLs de terceros) queda tal cual
   // para no romper lo que la app ya mostraba.
   return parsed.map((value, index) => {
-    const rewritten = publicImageUrl('products', row.id, value);
+    // El endpoint de productos es `/api/products/:id/image/:index`: sin el
+    // índice todas las fotos apuntaban al mismo lugar (y ese lugar no
+    // existía, así que ninguna se veía).
+    const rewritten =
+      publicImageUrl('products', row.id, value, undefined, index) ??
+      (isDataUriImage(value) ? imageEndpointPath('products', row.id, index) : null);
     return rewritten ?? (typeof value === 'string' ? value : '');
   });
 }

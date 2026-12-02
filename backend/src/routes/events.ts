@@ -2,7 +2,7 @@ import express from 'express';
 import { body, param, validationResult } from 'express-validator';
 import { eventQueries } from '../models/database-sqljs';
 import { authenticateJWT } from '../middleware/security';
-import { isPublicImageUrl, storedImageBytes } from '../services/image-url';
+import { isPublicImageUrl, storedImageBytes, requestOrigin, absoluteImageUrl } from '../services/image-url';
 import { geocodeAddress } from '../services/geocode';
 
 const router = express.Router();
@@ -23,11 +23,24 @@ async function withGeocode(eventData: any): Promise<any> {
     return { ...eventData, ...coords };
 }
 
+/**
+ * Convierte las rutas de imagen relativas (`/api/events/:id/image`) en URLs
+ * absolutas usando el origen de la petición. Así el listado funciona aunque
+ * no haya `API_BASE_URL` configurado en el hosting.
+ */
+function withAbsoluteImages(req: any, events: any[]): any[] {
+    const origin = requestOrigin(req);
+    if (!origin) return events;
+    return events.map((event) =>
+        event && event.image ? { ...event, image: absoluteImageUrl(origin, event.image) } : event
+    );
+}
+
 // Get all events
 router.get('/', async (req, res) => {
     try {
         const events = await eventQueries.getEvents();
-        res.json(events);
+        res.json(withAbsoluteImages(req, events));
     } catch (error) {
         console.error('Error fetching events:', error);
         res.status(500).json({ error: 'Failed to fetch events' });
@@ -75,7 +88,7 @@ router.get('/provider/:userId', async (req, res) => {
     try {
         const userId = parseInt(req.params.userId);
         const events = await eventQueries.getEventsByProvider(userId);
-        res.json(events);
+        res.json(withAbsoluteImages(req, events));
     } catch (error) {
         console.error('Error fetching provider events:', error);
         res.status(500).json({ error: 'Failed to fetch provider events' });
@@ -94,7 +107,7 @@ router.get('/:id', async (req, res) => {
         const event = await eventQueries.getEventById(id);
         if (!event) return res.status(404).json({ error: 'Event not found' });
 
-        res.json(event);
+        res.json(withAbsoluteImages(req, [event])[0]);
     } catch (error) {
         console.error('Error fetching event:', error);
         res.status(500).json({ error: 'Failed to fetch event' });

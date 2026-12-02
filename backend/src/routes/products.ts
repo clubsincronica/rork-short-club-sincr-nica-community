@@ -1,15 +1,32 @@
 import { Router } from 'express';
 import { productQueries } from '../models/database-sqljs';
 import { authenticateJWT } from '../middleware/security';
-import { isPublicImageUrl, storedImageBytes } from '../services/image-url';
+import { isPublicImageUrl, storedImageBytes, requestOrigin, absoluteImageUrl } from '../services/image-url';
 
 const router = Router();
+
+/**
+ * Convierte las rutas de imagen relativas (`/api/products/:id/image/:index`)
+ * en URLs absolutas usando el origen de la petición. Así el listado funciona
+ * aunque no haya `API_BASE_URL` configurado en el hosting.
+ */
+function withAbsoluteImages(req: any, products: any[]): any[] {
+    const origin = requestOrigin(req);
+    if (!origin) return products;
+    return products.map((product) => {
+        if (!product || !Array.isArray(product.images)) return product;
+        return {
+            ...product,
+            images: product.images.map((img: string) => absoluteImageUrl(origin, img)),
+        };
+    });
+}
 
 // Get all products
 router.get('/', async (req, res) => {
     try {
         const products = await productQueries.getProducts();
-        res.json(products);
+        res.json(withAbsoluteImages(req, products));
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }
@@ -19,7 +36,7 @@ router.get('/', async (req, res) => {
 router.get('/provider/:userId', async (req, res) => {
     try {
         const products = await productQueries.getProductsByProvider(parseInt(req.params.userId));
-        res.json(products);
+        res.json(withAbsoluteImages(req, products));
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }
@@ -32,7 +49,7 @@ router.get('/:id', async (req, res) => {
         if (!product) {
             return res.status(404).json({ error: 'Product not found' });
         }
-        res.json(product);
+        res.json(withAbsoluteImages(req, [product])[0]);
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }

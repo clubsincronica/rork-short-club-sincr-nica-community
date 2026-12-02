@@ -43,19 +43,73 @@ export function isPublicImageUrl(value: unknown): value is string {
  * - otra cosa (vacío, ruta local `file://`, basura) → null
  *
  * `base` es la URL pública del backend (`API_BASE_URL` en Render).
+ *
+ * `index` es el índice de la imagen dentro del array (`products.images`):
+ * el endpoint de productos es `/api/products/:id/image/:index`.
  */
 export function publicImageUrl(
   kind: 'events' | 'products',
   id: number | string,
   value: unknown,
-  base?: string
+  base?: string,
+  index?: number
 ): string | null {
   if (isPublicImageUrl(value)) return value.trim();
   if (!isDataUriImage(value)) return null;
 
   const root = (base ?? process.env.API_BASE_URL ?? '').replace(/\/+$/, '');
   if (!root) return null;
-  return `${root}/api/${kind}/${id}/image`;
+  return index === undefined
+    ? `${root}/api/${kind}/${id}/image`
+    : `${root}/api/${kind}/${id}/image/${index}`;
+}
+
+/**
+ * Ruta RELATIVA del endpoint que sirve una imagen guardada.
+ *
+ * Se usa como fallback cuando no hay `API_BASE_URL` configurado: en vez de
+ * devolver `null` (que hacía que la foto se perdiera en silencio) se devuelve
+ * la ruta y el controller la absolutiza con el origen de la petición.
+ */
+export function imageEndpointPath(
+  kind: 'events' | 'products',
+  id: number | string,
+  index?: number
+): string {
+  return index === undefined
+    ? `/api/${kind}/${id}/image`
+    : `/api/${kind}/${id}/image/${index}`;
+}
+
+/**
+ * Origen público del backend según la petición.
+ *
+ * Detrás de Render/Proxy el protocolo real viene en `x-forwarded-proto`
+ * (`app.set('trust proxy', true)` hace que `req.protocol` ya lo refleje,
+ * pero lo leemos explícito por si el proxy no está configurado).
+ */
+export function requestOrigin(req: any): string {
+  const forwardedProto = String(req?.headers?.['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    .trim();
+  const proto = forwardedProto || req?.protocol || 'https';
+  const host =
+    (typeof req?.get === 'function' ? req.get('host') : undefined) ||
+    req?.headers?.host ||
+    '';
+  if (!host) return '';
+  return `${proto}://${host}`;
+}
+
+/**
+ * Convierte una URL relativa (`/api/...`) en absoluta usando el origen de la
+ * petición. Las URLs http(s) se devuelven tal cual.
+ */
+export function absoluteImageUrl(origin: string, url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url)) return url;
+  if (!origin || !url.startsWith('/')) return url;
+  return `${origin}${url}`;
 }
 
 /**
