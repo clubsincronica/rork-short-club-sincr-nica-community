@@ -511,7 +511,7 @@ const styles = StyleSheet.create({
   },
   summaryCard: {
     flex: 1,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -525,7 +525,7 @@ const styles = StyleSheet.create({
   summaryValue: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: Colors.clay,
     marginBottom: 4,
   },
   summaryLabel: {
@@ -619,11 +619,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: Colors.surfaceStrong,
   },
   actionButtonText: {
     fontSize: 12,
-    color: Colors.primary,
+    color: Colors.clay,
     fontWeight: '500',
   },
   emptyState: {
@@ -698,7 +698,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   reservationCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,

@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, StyleSheet, ViewStyle, Platform } from 'react-native';
+import { View, StyleSheet, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Gradients } from '@/constants/colors';
+import { Colors, Gradients } from '@/constants/colors';
 
 interface FloatingCardProps {
   children: React.ReactNode;
@@ -98,11 +98,9 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     shadowOpacity: 0.25,
     elevation: 16,
-    backgroundColor: Platform.select({
-      ios: 'rgba(255, 255, 255, 0.98)',
-      android: 'rgba(255, 255, 255, 0.98)',
-      default: '#ffffff',
-    }),
+    // El gradiente de `Gradients.floating` va encima: el fondo base sólo
+    // se ve en los bordes redondeados, así que va en night sky.
+    backgroundColor: Colors.panel,
   },
   cardGradient: {
     borderRadius: 20,
@@ -117,13 +115,14 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+    // Filo de luz sobre una superficie night sky: tenue, no un blanco puro.
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     shadowColor: '#fff',
     shadowOffset: {
       width: 0,
       height: 1,
     },
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.14,
     shadowRadius: 2,
   },
 });

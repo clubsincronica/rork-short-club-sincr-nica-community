@@ -526,8 +526,12 @@ function walk(dir: string, out: string[] = []): string[] {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else if (entry.name.endsWith('.tsx')) out.push(full);
+    if (entry.isDirectory()) {
+      // `_archive/` es código muerto: no es parte del árbol de rutas de
+      // expo-router y no se compila para la app.
+      if (entry.name.startsWith('_')) continue;
+      walk(full, out);
+    } else if (entry.name.endsWith('.tsx')) out.push(full);
   }
   return out;
 }

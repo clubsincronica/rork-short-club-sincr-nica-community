@@ -551,7 +551,7 @@ const styles = StyleSheet.create({
   statChipText: { fontSize: 12, color: Colors.white, fontWeight: '600' },
   tabs: {
     flexDirection: 'row',
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border + '60',
   },
@@ -612,7 +612,7 @@ const calStyles = StyleSheet.create({
   filterContent: { gap: 8, paddingBottom: 4 },
   filterChip: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: Colors.white, borderRadius: 20,
+    backgroundColor: Colors.surfaceStrong, borderRadius: 20,
     paddingHorizontal: 12, paddingVertical: 6,
     borderWidth: 1.5, borderColor: Colors.border,
   },
@@ -634,7 +634,7 @@ const calStyles = StyleSheet.create({
   cellDayToday: { color: Colors.primary, fontWeight: '800' },
   dotContainer: { flexDirection: 'row', gap: 2, marginTop: 2 },
   dot: { width: 5, height: 5, borderRadius: 3 },
-  dayDetail: { marginTop: 16, backgroundColor: Colors.white, borderRadius: 16, padding: 16, shadowColor: Colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 3 },
+  dayDetail: { marginTop: 16, backgroundColor: Colors.surface, borderRadius: 16, padding: 16, shadowColor: Colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 3 },
   dayDetailTitle: { fontSize: 15, fontWeight: '700', color: Colors.text, marginBottom: 12 },
   noBookings: { fontSize: 13, color: Colors.textLight, textAlign: 'center', paddingVertical: 12 },
   bookingItem: { flexDirection: 'row', borderRadius: 10, overflow: 'hidden', marginBottom: 8, backgroundColor: Colors.background },
@@ -646,7 +646,7 @@ const calStyles = StyleSheet.create({
 
 const bookingStyles = StyleSheet.create({
   card: {
-    flexDirection: 'row', backgroundColor: Colors.white, borderRadius: 14,
+    flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: 14,
     marginBottom: 10, overflow: 'hidden',
     shadowColor: Colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 5, elevation: 2,
     paddingVertical: 12,

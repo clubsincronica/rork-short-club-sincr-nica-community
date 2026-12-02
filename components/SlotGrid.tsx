@@ -351,7 +351,7 @@ export function SlotGrid({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -481,7 +481,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,

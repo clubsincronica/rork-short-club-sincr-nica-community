@@ -1768,7 +1768,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     marginBottom: 16,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderWidth: 2,
     borderColor: Colors.border,
     padding: 20,
@@ -1833,7 +1833,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 16,
     color: Colors.text,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
   },
   textArea: {
     height: 100,
@@ -1846,7 +1846,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     borderRadius: 12,
     paddingHorizontal: 16,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     gap: 12,
   },
   inputWithPadding: {
@@ -1934,7 +1934,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     marginRight: 12,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 20,
@@ -1971,7 +1971,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   reviewCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 16,
     padding: 24,
     shadowColor: '#000',
@@ -2033,7 +2033,7 @@ const styles = StyleSheet.create({
   },
   navButton: {
     flex: 1,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderWidth: 2,
     borderColor: Colors.border,
     borderRadius: 12,
@@ -2073,7 +2073,7 @@ const styles = StyleSheet.create({
 
   // Schedule styles
   scheduleSection: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 16,
     padding: 20,
     marginTop: 16,
@@ -2281,7 +2281,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
   },
   permissionButtonSelected: {
     backgroundColor: Colors.primary,

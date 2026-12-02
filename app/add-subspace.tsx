@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: '800', color: Colors.white },
   form: { padding: 16 },
   card: {
-    backgroundColor: Colors.white, borderRadius: 18, padding: 16, marginBottom: 16,
+    backgroundColor: Colors.surface, borderRadius: 18, padding: 16, marginBottom: 16,
     shadowColor: Colors.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 3,
   },
   cardTitle: { fontSize: 15, fontWeight: '800', color: Colors.text, marginBottom: 4 },

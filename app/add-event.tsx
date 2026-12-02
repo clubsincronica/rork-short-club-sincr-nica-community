@@ -803,7 +803,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 20,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surfaceStrong,
     marginBottom: 8,
   },
   stepContainer: {

@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
   },
   closeButton: {
     width: 44,
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     alignItems: 'center',
   },
   dayButtonSelected: {
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
   timeScroll: {
     flex: 1,
     maxHeight: 150,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 12,
     fontSize: 16,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     textAlign: 'center',
   },
   hint: {

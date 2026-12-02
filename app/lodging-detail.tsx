@@ -530,7 +530,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   imageContainer: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
   },
   mainImage: {
     width: screenWidth,
@@ -554,7 +554,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.secondary,
   },
   lodgingInfo: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 20,
     marginTop: 8,
   },
@@ -681,7 +681,7 @@ const styles = StyleSheet.create({
   currentPrice: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: Colors.gold,
   },
   originalPrice: {
     fontSize: 18,
@@ -873,7 +873,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 12,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
@@ -885,13 +885,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderWidth: 1,
     borderColor: Colors.primary,
     gap: 8,
   },
   contactButtonText: {
-    color: Colors.primary,
+    color: Colors.white,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -927,7 +927,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
   },

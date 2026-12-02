@@ -829,17 +829,17 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   secondaryButton: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderWidth: 1,
     borderColor: Colors.primary,
   },
   secondaryButtonText: {
-    color: Colors.primary,
+    color: Colors.white,
     fontSize: 16,
     fontWeight: '600',
   },
   followButton: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderWidth: 1,
     borderColor: Colors.primary,
   },
@@ -870,7 +870,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   serviceCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     marginRight: 12,

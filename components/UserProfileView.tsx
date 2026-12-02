@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
   statItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     gap: 12,
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   announcementCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     shadowColor: Colors.shadow,

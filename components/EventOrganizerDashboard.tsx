@@ -946,7 +946,7 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
   },
   headerButton: {
     width: 44,
@@ -962,7 +962,7 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
     marginHorizontal: 16,
@@ -1024,7 +1024,7 @@ const styles = StyleSheet.create({
   },
   statCard: {
     width: '48%',
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -1094,7 +1094,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   eventPreview: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -1142,7 +1142,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 8,
@@ -1154,7 +1154,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   filterButton: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     padding: 12,
     borderRadius: 8,
   },
@@ -1162,7 +1162,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   eventCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -1256,7 +1256,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   templateCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -1334,7 +1334,7 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
   },
   modalTitle: {
     fontSize: 18,
@@ -1344,7 +1344,7 @@ const styles = StyleSheet.create({
   modalSave: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.primary,
+    color: Colors.clay,
   },
   modalContent: {
     flex: 1,
@@ -1360,7 +1360,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   formInput: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderRadius: 8,

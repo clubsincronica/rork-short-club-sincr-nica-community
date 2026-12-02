@@ -743,7 +743,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
   },
   eventInfo: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 20,
     marginTop: 8,
   },
@@ -873,7 +873,7 @@ const styles = StyleSheet.create({
   currentPrice: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: Colors.gold,
   },
   originalPrice: {
     fontSize: 16,
@@ -925,7 +925,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1017,7 +1017,7 @@ const styles = StyleSheet.create({
   agendaTime: {
     fontSize: 14,
     fontWeight: '600',
-    color: Colors.primary,
+    color: Colors.clay,
     width: 60,
   },
   agendaActivity: {
@@ -1030,7 +1030,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 12,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
@@ -1042,13 +1042,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderWidth: 1,
     borderColor: Colors.primary,
     gap: 8,
   },
   contactButtonText: {
-    color: Colors.primary,
+    color: Colors.white,
     fontSize: 16,
     fontWeight: '600',
   },

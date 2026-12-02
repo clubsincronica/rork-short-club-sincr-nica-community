@@ -668,7 +668,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   itemCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 14,
     padding: 14,
     marginBottom: 12,
@@ -702,7 +702,7 @@ const styles = StyleSheet.create({
   itemTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.ink,
+    color: Colors.clay,
     marginTop: 2,
   },
   itemSubtitle: {
@@ -713,7 +713,7 @@ const styles = StyleSheet.create({
   itemPrice: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.ink,
+    color: Colors.gold,
   },
   itemMeta: {
     marginTop: 12,

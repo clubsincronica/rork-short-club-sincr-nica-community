@@ -668,7 +668,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   typeCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 20,
     borderRadius: 16,
     alignItems: 'center',
@@ -707,7 +707,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   input: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 12,
@@ -724,7 +724,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   categoryTag: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 20,
@@ -752,7 +752,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 12,
@@ -776,7 +776,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dayTag: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 8,
@@ -795,7 +795,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   reviewCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 16,
     padding: 24,
     margin: 16,
@@ -853,7 +853,7 @@ const styles = StyleSheet.create({
   },
   navButtonSecondary: {
     flex: 1,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderWidth: 2,
     borderColor: Colors.border,
     borderRadius: 12,

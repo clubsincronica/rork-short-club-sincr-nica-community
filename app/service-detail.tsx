@@ -174,7 +174,7 @@ export default function ServiceDetailScreen() {
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color={Colors.primary} />
+          <ArrowLeft size={24} color={Colors.text} />
         </TouchableScale>
 
         <View style={styles.notFoundContainer}>
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   infoCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     margin: 16,
     borderRadius: 16,
     padding: 20,
@@ -680,7 +680,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 12,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
@@ -692,13 +692,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderWidth: 1,
     borderColor: Colors.primary,
     gap: 8,
   },
   contactButtonText: {
-    color: Colors.primary,
+    color: Colors.white,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -722,7 +722,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: 'rgba(15,26,36,0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     margin: 16,

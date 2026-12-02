@@ -388,7 +388,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
   },
@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   instructionsContainer: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 20,
     borderRadius: 16,
     marginTop: 20,
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   accountCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
@@ -653,7 +653,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 16,
     color: Colors.text,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
   },
   modalFooter: {
     flexDirection: 'row',

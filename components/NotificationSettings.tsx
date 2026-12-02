@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   settingCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     padding: 16,
     borderRadius: 12,
     marginBottom: 8,
@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
     flexDirection: 'row',
@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   actionButton: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     padding: 16,
     borderRadius: 12,
     marginBottom: 8,

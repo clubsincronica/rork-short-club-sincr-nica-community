@@ -826,7 +826,7 @@ const styles = StyleSheet.create({
   },
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     marginHorizontal: 16,
     marginTop: -10,
     borderRadius: 25,

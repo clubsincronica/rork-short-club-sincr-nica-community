@@ -1095,7 +1095,7 @@ const styles = StyleSheet.create({
   dateChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     borderWidth: 1.5, borderColor: Colors.border, borderRadius: 12,
-    paddingHorizontal: 12, paddingVertical: 9, backgroundColor: Colors.white,
+    paddingHorizontal: 12, paddingVertical: 9, backgroundColor: Colors.surface,
   },
   dateChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   dateChipText: { fontSize: 13, fontWeight: '700', color: Colors.text },
@@ -1110,7 +1110,7 @@ const styles = StyleSheet.create({
     position: 'absolute', left: 0, right: 0, bottom: 0,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingTop: 14,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     shadowColor: Colors.shadow, shadowOffset: { width: 0, height: -3 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 8,
     borderTopWidth: 1, borderTopColor: Colors.border + '40',
   },
@@ -1169,7 +1169,7 @@ const styles = StyleSheet.create({
   payBtnBusy: { opacity: 0.7 },
   payStripeText: { fontSize: 15, fontWeight: '800', color: Colors.text },
   payMpLogo: {
-    width: 20, height: 20, borderRadius: 10, backgroundColor: Colors.white,
+    width: 20, height: 20, borderRadius: 10, backgroundColor: Colors.panel,
     textAlign: 'center', lineHeight: 20, fontSize: 10, fontWeight: '800', color: '#009EE3', overflow: 'hidden',
   },
   payMpText: { fontSize: 15, fontWeight: '800', color: Colors.white },
@@ -1190,7 +1190,7 @@ const styles = StyleSheet.create({
 
 const subCard = StyleSheet.create({
   card: {
-    flexDirection: 'row', backgroundColor: Colors.white, borderRadius: 18, marginBottom: 14,
+    flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: 18, marginBottom: 14,
     overflow: 'hidden', borderWidth: 1.5, borderColor: Colors.border + '80',
     shadowColor: Colors.shadow, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 4,
   },

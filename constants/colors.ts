@@ -60,7 +60,11 @@ export const Gradients = {
   // Card effects
   purpleGreen: ['#af8fb4', '#99eef5'] as const,    // Violeta + clay
   glow: ['rgba(255, 255, 255, 0.3)', 'transparent'] as const,
-  floating: ['rgba(153, 238, 245, 0.95)', 'rgba(253, 174, 147, 0.85)'] as const,
+  // Superficie de las "floating cards". Antes era un pastel claro
+  // (clay/coral) y los textos de la paleta actual son claros: quedaban
+  // ilegibles. Ahora es un gradiente night sky translúcido: mantiene el
+  // efecto de vidrio y deja leer `Colors.text` encima.
+  floating: ['rgba(42, 76, 96, 0.92)', 'rgba(29, 62, 75, 0.88)'] as const,
   // Background gradients
   darkToLight: ['#0f1a24', '#16293a', '#2a4c60', '#357188', '#5d7d88', '#8f8b80', '#99eef5', '#fdae93'] as const,
   galaxy: ['#16293a', '#357188', '#5d7d88'] as const,

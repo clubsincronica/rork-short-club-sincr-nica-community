@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
   },
   occupationFill: {
     height: '100%',
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 2,
   },
   occupationText: {

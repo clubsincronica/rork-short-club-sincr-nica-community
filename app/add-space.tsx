@@ -415,7 +415,7 @@ const styles = StyleSheet.create({
   },
   form: { padding: 16 },
   card: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 18,
     padding: 16,
     marginBottom: 16,

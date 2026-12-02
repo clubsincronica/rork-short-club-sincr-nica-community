@@ -450,7 +450,7 @@ export default function MiTableroScreen() {
         }
       >
         {/* Header Card */}
-        <View style={[styles.headerCard, { marginTop: 24, backgroundColor: 'rgba(255,255,255,0.85)' }]}>
+        <View style={[styles.headerCard, { marginTop: 24 }]}>
           {/* Title Section */}
           <View style={styles.headerTitleSection}>
             <View style={styles.headerTitleRow}>
@@ -682,7 +682,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border + '40',
   },
   editModeButtonActive: {
-    backgroundColor: Colors.white + 'F0',
+    backgroundColor: Colors.panel,
     borderWidth: 1,
     borderColor: Colors.goldDark + '60',
   },
@@ -714,7 +714,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.white + '60',
+    backgroundColor: Colors.surfaceStrong,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 16,
@@ -787,7 +787,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     marginBottom: 32, // Increased bottom margin for better spacing
     marginTop: 8, // Add top margin
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.panel,
     borderRadius: 16,
     borderWidth: 2,
     borderColor: Colors.primary + '30',
@@ -818,7 +818,7 @@ const styles = StyleSheet.create({
   addNewText: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.clay,
     marginBottom: 4,
   },
   addNewSubtext: {
@@ -861,7 +861,7 @@ const styles = StyleSheet.create({
   },
   statCard: {
     width: '22%',
-    backgroundColor: Colors.white + '60',
+    backgroundColor: Colors.surface,
     borderRadius: 8,
     padding: 8,
     alignItems: 'center',
@@ -917,7 +917,7 @@ const styles = StyleSheet.create({
   },
   quickActionCard: {
     flex: 1,
-    backgroundColor: Colors.white + '80',
+    backgroundColor: Colors.surface,
     borderRadius: 12,
     padding: 16,
     alignItems: 'center',
@@ -1023,6 +1023,10 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     borderRadius: 20,
     padding: 20,
+    // Hoja opaca: el título y el subtítulo usan `Colors.text` (claro).
+    backgroundColor: Colors.panel,
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
     shadowColor: Colors.text,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,

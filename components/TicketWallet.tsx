@@ -406,7 +406,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
   },
   ticketCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
@@ -539,7 +539,7 @@ const styles = StyleSheet.create({
     paddingTop: 50,
     paddingBottom: 20,
     paddingHorizontal: 20,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   qrTicketCard: {
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 20,
     padding: 24,
     alignItems: 'center',
@@ -582,7 +582,7 @@ const styles = StyleSheet.create({
   },
   qrEventDate: {
     fontSize: 16,
-    color: Colors.primary,
+    color: Colors.clay,
     fontWeight: '600',
     marginBottom: 4,
   },
@@ -598,7 +598,7 @@ const styles = StyleSheet.create({
   },
   qrCodeContainer: {
     padding: 20,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderRadius: 16,
     marginBottom: 24,
     shadowColor: Colors.shadow,
