@@ -1084,7 +1084,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   calendarDayToday: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 8,
   },
   calendarDaySelected: {
@@ -1214,7 +1214,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   eventTag: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,

@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   amenityTag: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,

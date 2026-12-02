@@ -833,7 +833,7 @@ const styles = StyleSheet.create({
   typeDescription: {
     marginTop: 12,
     padding: 12,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 8,
   },
   typeDescriptionText: {
@@ -984,7 +984,7 @@ const styles = StyleSheet.create({
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -1028,7 +1028,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     padding: 12,
     borderRadius: 8,
     marginBottom: 8,

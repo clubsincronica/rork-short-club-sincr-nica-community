@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   preview: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',

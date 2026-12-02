@@ -535,7 +535,7 @@ const styles = StyleSheet.create({
   mainImage: {
     width: screenWidth,
     height: 250,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   imageGallery: {
     marginTop: 12,
@@ -551,7 +551,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 8,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   lodgingInfo: {
     backgroundColor: Colors.surface,
@@ -614,7 +614,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 8,
     marginBottom: 16,
     gap: 8,
@@ -628,7 +628,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     marginBottom: 16,
   },
@@ -711,7 +711,7 @@ const styles = StyleSheet.create({
   },
   bookingSummary: {
     padding: 16,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     marginBottom: 20,
   },
@@ -749,7 +749,7 @@ const styles = StyleSheet.create({
   summaryTotalValue: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: Colors.gold,
   },
   descriptionSection: {
     marginBottom: 20,

@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
   mainImage: {
     width: screenWidth,
     height: screenWidth,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   imageGallery: {
     marginTop: 12,
@@ -455,7 +455,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 8,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   productInfo: {
     backgroundColor: Colors.surface,
@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     marginBottom: 20,
   },
@@ -583,7 +583,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -599,7 +599,7 @@ const styles = StyleSheet.create({
   },
   shippingSection: {
     padding: 16,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     marginBottom: 20,
     gap: 12,

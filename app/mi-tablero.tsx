@@ -781,7 +781,9 @@ const styles = StyleSheet.create({
   },
   coworkBannerSub: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.8)',
+    // Sobre `#2c6d85` el blanco puro queda en 4.36:1 (no llega al 4.5
+    // de WCAG AA). `textLight` sube el contraste sin perder la jerarquía.
+    color: Colors.textLight,
   },
   addNewButton: {
     marginHorizontal: 20,
@@ -984,7 +986,7 @@ const styles = StyleSheet.create({
   profilePreviewText: {
     fontSize: 16,
     fontWeight: '800',
-    color: Colors.primary,
+    color: Colors.clay,
   },
   profilePreviewSubtext: {
     fontSize: 12,

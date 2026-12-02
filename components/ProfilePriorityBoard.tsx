@@ -156,28 +156,28 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     flexShrink: 1
   },
-  itemType: { 
-    fontSize: 12, 
-    color: Colors.primary, 
+  itemType: {
+    fontSize: 12,
+    color: Colors.clay,
     fontWeight: '500',
     marginBottom: 8,
     textTransform: 'capitalize'
   },
-  itemDate: { 
-    fontSize: 12, 
-    color: Colors.success, 
-    marginBottom: 8, 
-    fontWeight: '500' 
+  itemDate: {
+    fontSize: 12,
+    color: Colors.successText,
+    marginBottom: 8,
+    fontWeight: '500'
   },
-  itemPrice: { 
-    fontSize: 16, 
-    color: Colors.primary, 
-    fontWeight: '700', 
+  itemPrice: {
+    fontSize: 16,
+    color: Colors.gold,
+    fontWeight: '700',
     marginTop: 8
   },
   editHint: {
     fontSize: 12,
-    color: Colors.goldDark,
+    color: Colors.gold,
     fontWeight: '500',
     marginTop: 8,
     fontStyle: 'italic',

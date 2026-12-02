@@ -920,7 +920,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   specialtyTag: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -960,7 +960,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -1070,7 +1070,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   secondaryButton: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 2,
     borderColor: Colors.primary,
     paddingHorizontal: 48,
@@ -1192,7 +1192,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   tabButtonActive: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   tabButtonText: {
     fontSize: 14,
@@ -1221,7 +1221,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     justifyContent: 'center',
     alignItems: 'center',
   },

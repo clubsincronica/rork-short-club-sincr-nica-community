@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -366,7 +366,7 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   actionButton: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,

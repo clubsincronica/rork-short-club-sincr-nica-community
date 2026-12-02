@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 12,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   ratingText: {
     fontSize: 13,

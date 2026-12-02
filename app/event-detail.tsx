@@ -722,7 +722,7 @@ const styles = StyleSheet.create({
   mainImage: {
     width: screenWidth,
     height: 250,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   imageIndicators: {
     position: 'absolute',
@@ -802,7 +802,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     marginBottom: 16,
     gap: 12,
@@ -824,7 +824,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     marginBottom: 16,
   },
@@ -902,7 +902,7 @@ const styles = StyleSheet.create({
   attendeeSelector: {
     marginBottom: 20,
     padding: 16,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
   },
   attendeeSelectorRow: {
@@ -942,7 +942,7 @@ const styles = StyleSheet.create({
   totalPrice: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: Colors.primary,
+    color: Colors.gold,
     textAlign: 'center',
     paddingTop: 12,
     borderTopWidth: 1,
@@ -1074,7 +1074,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     marginBottom: 20,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   reservationBannerTitle: {
     fontSize: 16,

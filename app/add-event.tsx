@@ -822,7 +822,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   stepCircleCurrent: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
   },
   stepNumber: {
     fontSize: 14,
@@ -1137,7 +1137,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   reviewCategory: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 12,

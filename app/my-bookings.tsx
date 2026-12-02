@@ -509,7 +509,7 @@ const cardStyles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },

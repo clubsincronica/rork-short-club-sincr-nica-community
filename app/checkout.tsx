@@ -683,7 +683,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: Colors.secondary + '20',
+    backgroundColor: Colors.surfaceStrong,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -796,7 +796,7 @@ const styles = StyleSheet.create({
     color: Colors.textOnGold,
   },
   secondaryButton: {
-    backgroundColor: Colors.secondary + '25',
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
@@ -805,7 +805,7 @@ const styles = StyleSheet.create({
   secondaryButtonText: {
     fontSize: 15,
     fontWeight: '600',
-    color: Colors.ink,
+    color: Colors.text,
   },
   linkButton: {
     paddingVertical: 14,

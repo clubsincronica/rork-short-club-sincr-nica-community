@@ -663,7 +663,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   selectedConversation: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
     borderColor: Colors.primary,
   },
@@ -774,7 +774,7 @@ const styles = StyleSheet.create({
   },
   messageReceived: {
     alignSelf: 'flex-start',
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 20,

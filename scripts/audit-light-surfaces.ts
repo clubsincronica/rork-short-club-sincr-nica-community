@@ -56,6 +56,12 @@ const DARK_TEXT = new Set([
 ]);
 
 /**
+ * Fondos que NO son "blancos" pero tampoco soportan texto claro:
+ * el gris medio de la paleta (`#8f8b80`) da 3.03:1 con `Colors.text`.
+ */
+const MEDIUM_BG = new Set(['Colors.secondary']);
+
+/**
  * Overrides explícitos por nombre de estilo (ganan sobre las heurísticas).
  * Se fueron nutriendo con los casos reales del repo.
  */
@@ -108,6 +114,7 @@ const TEXT_OVERRIDES: Record<string, string> = {
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
+/** ¿El fondo soporta texto claro? (blanco, pastel o gris medio) */
 function isLightBg(value: string): boolean {
   const v = value.trim();
   if (/^Colors\.white$/.test(v)) return true;
@@ -115,6 +122,9 @@ function isLightBg(value: string): boolean {
   if (/^['"]#fff['"]$/i.test(v)) return true;
   if (/^['"]#ffffff['"]$/i.test(v)) return true;
   if (/^['"]rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*[\d.]+\s*\)/i.test(v)) return true;
+  if (MEDIUM_BG.has(colorKey(v))) return true;
+  // `Colors.secondary + '25'`: el gris medio con alpha sigue siendo claro.
+  if (/^Colors\.secondary\s*\+\s*['"][0-9a-fA-F]{2}['"]$/.test(v)) return true;
   return false;
 }
 
@@ -151,6 +161,14 @@ function targetToken(styleName: string, rawValue: string): string {
 
   const n = styleName.toLowerCase();
   const alpha = extractAlpha(rawValue);
+
+  // El gris medio de la paleta (`Colors.secondary`) no es opaco pero tampoco
+  // soporta texto claro: 3.03:1. Se comporta como una superficie clara.
+  if (MEDIUM_BG.has(colorKey(rawValue)) || /^Colors\.secondary\s*\+/.test(rawValue.trim())) {
+    return /modal|sheet|panel|overlay/.test(n)
+      ? SURFACE_TOKENS.panel
+      : SURFACE_TOKENS.surfaceStrong;
+  }
 
   if (alpha !== null) {
     if (alpha >= 0.5) return SURFACE_TOKENS.panel;

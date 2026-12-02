@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -417,13 +417,13 @@ const styles = StyleSheet.create({
   serviceDetail: {
     fontSize: 12,
     color: Colors.text,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
   noScheduleContainer: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     padding: 20,
     borderRadius: 12,
     alignItems: 'center',
@@ -536,7 +536,7 @@ const styles = StyleSheet.create({
     color: Colors.white,
   },
   summary: {
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surfaceStrong,
     padding: 16,
     borderRadius: 12,
   },
