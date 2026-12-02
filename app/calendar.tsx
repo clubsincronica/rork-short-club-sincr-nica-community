@@ -31,6 +31,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  CheckCircle,
   Settings,
   Globe,
   Lock,
@@ -356,6 +357,9 @@ export default function CalendarScreen() {
     const isMyEvent = canManageEvent(item, currentUser);
     const hasReservation = userReservations.some(r => r.eventId === item.id && r.status !== 'cancelled');
     const availableSpots = item.maxParticipants - item.currentParticipants;
+    // Quién organiza el evento: se muestra en la agenda del club para que
+    // quede claro de quién es cada encuentro.
+    const organizerName = (item.provider?.name || '').trim();
 
     return (
       <View style={styles.eventCard}>
@@ -378,7 +382,22 @@ export default function CalendarScreen() {
           )}
         </View>
 
-        <Text style={styles.eventTitle}>{item.title}</Text>
+        <View style={styles.eventTitleRow}>
+          <Text style={styles.eventTitle}>{item.title}</Text>
+          {isMyEvent ? (
+            <View style={styles.ownEventBadge}>
+              <CheckCircle size={12} color={Colors.text} />
+              <Text style={styles.ownEventBadgeText}>Tu evento</Text>
+            </View>
+          ) : organizerName ? (
+            <View style={styles.organizerBadge}>
+              <Users size={12} color={Colors.textLight} />
+              <Text style={styles.organizerBadgeText} numberOfLines={1}>
+                {organizerName}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         {item.description && (
           <Text style={styles.eventDescription} numberOfLines={2}>
             {item.description}
@@ -528,9 +547,14 @@ export default function CalendarScreen() {
 
           <View style={styles.selectedDateSection}>
             <View style={styles.selectedDateHeader}>
-              <Text style={styles.selectedDateTitle}>
-                {selectedDate.getDate()} de {MONTHS[selectedDate.getMonth()]}
-              </Text>
+              <View style={styles.selectedDateHeaderText}>
+                <Text style={styles.selectedDateTitle}>
+                  {selectedDate.getDate()} de {MONTHS[selectedDate.getMonth()]}
+                </Text>
+                <Text style={styles.agendaHint}>
+                  Agenda del club · lo que pasa en el club ese día
+                </Text>
+              </View>
               {canManageEvents(currentUser) && (
                 <TouchableOpacity
                   style={styles.addEventButton}
@@ -1132,6 +1156,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.text,
   },
+  selectedDateHeaderText: {
+    flex: 1,
+    marginRight: 12,
+  },
+  agendaHint: {
+    fontSize: 12,
+    // Colors.text y no textMuted: el gradiente de fondo va de #0f1a24 a
+    // #357188 y el textoMuted (#9fb0bf) queda en 2.47:1 sobre el stop más
+    // claro. Colors.text llega a 4.886:1 en el peor punto del degradado.
+    color: Colors.text,
+    fontWeight: '500',
+    marginTop: 2,
+  },
   addEventButton: {
     backgroundColor: Colors.primary,
     width: 36,
@@ -1223,6 +1260,42 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.text,
     fontWeight: '500',
+  },
+  eventTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 4,
+  },
+  ownEventBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.surfaceStrong,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  ownEventBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  organizerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.surfaceStrong,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    maxWidth: '46%',
+  },
+  organizerBadgeText: {
+    fontSize: 11,
+    color: Colors.textLight,
+    flexShrink: 1,
   },
   eventFooter: {
     flexDirection: 'row',
