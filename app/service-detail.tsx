@@ -80,7 +80,13 @@ export default function ServiceDetailScreen() {
         // For real services, find the actual user
         // In a real app we'd fetch the user from API if we only have ID
         if (foundService.providerId) {
-          if (currentUser && foundService.providerId === currentUser.id) {
+          // DNR: comparar como string. `providerId` llega como number de la
+          // API y `currentUser.id` es string -> con `===` el dueño del
+          // servicio no se reconocía como tal.
+          if (
+            currentUser &&
+            String(foundService.providerId) === String(currentUser.id)
+          ) {
             serviceProvider = currentUser;
           }
         }

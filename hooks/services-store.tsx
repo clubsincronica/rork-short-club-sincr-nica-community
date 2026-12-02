@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getApiBaseUrl } from '@/utils/api-config';
+import { apiRequest } from '@/utils/api';
 import { dateFromIso, toIsoDate } from '@/utils/date';
 import { useUser } from '@/hooks/user-store';
 
@@ -84,9 +84,7 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
   const { data: services = [], isLoading, refetch } = useQuery({
     queryKey: ['services'],
     queryFn: async () => {
-      const response = await fetch(`${getApiBaseUrl()}/api/services`);
-      if (!response.ok) throw new Error('Failed to fetch services');
-      return await response.json();
+      return await apiRequest<any[]>('/api/services');
     }
   });
 
@@ -113,19 +111,20 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
   };
 
+  /**
+   * DNR: usar SIEMPRE `apiRequest` (no `fetch` pelado). `apiRequest` adjunta
+   * el JWT, tiene timeout para el plan free de Render y -lo importante- lanza
+   * `ApiError` con el MENSAJE REAL del backend. Con `fetch` pelado el error
+   * era genérico ("Failed to create service") y escondía la causa real
+   * (p.ej. una columna faltante en Postgres).
+   */
   const addServiceMutation = useMutation({
     mutationFn: async (serviceData: any) => {
-      const token = await AsyncStorage.getItem('authToken');
-      const response = await fetch(`${getApiBaseUrl()}/api/services`, {
+      return await apiRequest<any>('/api/services', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(serviceData),
+        auth: true,
+        body: serviceData,
       });
-      if (!response.ok) throw new Error('Failed to create service');
-      return await response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['services'] });
@@ -134,16 +133,11 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const updateServiceMutation = useMutation({
     mutationFn: async ({ id, updates }: { id: string, updates: any }) => {
-      const token = await AsyncStorage.getItem('authToken');
-      const response = await fetch(`${getApiBaseUrl()}/api/services/${id}`, {
+      return await apiRequest<any>(`/api/services/${id}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(updates),
+        auth: true,
+        body: updates,
       });
-      if (!response.ok) throw new Error('Failed to update service');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['services'] });
@@ -152,14 +146,10 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const deleteServiceMutation = useMutation({
     mutationFn: async (id: string) => {
-      const token = await AsyncStorage.getItem('authToken');
-      const response = await fetch(`${getApiBaseUrl()}/api/services/${id}`, {
+      return await apiRequest<any>(`/api/services/${id}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        auth: true,
       });
-      if (!response.ok) throw new Error('Failed to delete service');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['services'] });
@@ -179,7 +169,12 @@ export const ServicesProvider: React.FC<{ children: ReactNode }> = ({ children }
   };
 
   const getUserServices = (userId: string): Service[] => {
-    const userServices = services.filter((service: Service) => service.providerId === userId);
+    // DNR: comparar como string. `service.providerId` llega como number de la
+    // API y `userId` es string -> con `===` nunca encontraba los servicios
+    // propios.
+    const userServices = services.filter(
+      (service: Service) => String(service.providerId ?? '') === String(userId ?? '')
+    );
     return userServices;
   };
 

@@ -205,9 +205,14 @@ export default function MiTableroScreen() {
   }, [currentUser, services, events, lodgings, products, getUserProducts]);
 
   // Check if user has hosted events to show attendance dashboard
+  // DNR: comparar SIEMPRE como string. `event.providerId` viene como number
+  // de la API y `currentUser.id` es string -> con `===` nunca coincidía y el
+  // panel de anfitrión no aparecía nunca.
   const hasHostedEvents = useMemo(() => {
     if (!currentUser) return false;
-    return events.some((event: any) => event.providerId === currentUser.id);
+    return events.some(
+      (event: any) => String(event.providerId ?? '') === String(currentUser.id ?? '')
+    );
   }, [events, currentUser]);
 
   // Priority Item Handlers

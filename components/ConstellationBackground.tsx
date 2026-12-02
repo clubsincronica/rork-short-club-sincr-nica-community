@@ -86,6 +86,23 @@ export function ConstellationBackground({ children, intensity = 'medium' }: Cons
   const stars = generateStars();
   const constellations = generateConstellations();
 
+  /**
+   * El gradiente de fondo SOLO con tonos night sky.
+   *
+   * DNR (bug del fondo coral en Android): `expo-linear-gradient` en Android
+   * aborta el draw si `colors.length !== locations.length`
+   * (LinearGradientView.drawGradient) y queda el shader degenerado, que
+   * pinta todo el fondo con el último color (coral). En web interpolaba bien,
+   * por eso el bug sólo se veía en la app Android.
+   *
+   * Por eso los `locations` se DERIVAN de la cantidad de colores: es
+   * imposible que queden desalineados.
+   */
+  const gradientColors = Gradients.nightSky;
+  const gradientLocations = gradientColors.map((_, index) =>
+    index / Math.max(1, gradientColors.length - 1)
+  ) as unknown as readonly [number, number, ...number[]];
+
   const twinkleOpacity = twinkleAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [0.3, 1],
@@ -95,9 +112,9 @@ export function ConstellationBackground({ children, intensity = 'medium' }: Cons
     <View style={styles.container}>
       {/* Deep space gradient background */}
       <LinearGradient
-        colors={Gradients.darkToLight}
+        colors={gradientColors}
         style={StyleSheet.absoluteFillObject}
-        locations={[0, 0.6, 1]}
+        locations={gradientLocations}
       />
       
       {/* Stars and constellations */}

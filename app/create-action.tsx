@@ -755,9 +755,21 @@ export default function CreateActionScreen() {
           ]
         );
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Create Action: Error:', error);
-      Alert.alert('Error', 'Hubo un problema al crear la acción. Inténtalo de nuevo.');
+      // DNR: NO tragarse el error. El mensaje genérico escondía la causa real
+      // (p.ej. "column \"rating\" of relation \"services\" does not exist").
+      // Ahora mostramos el mensaje del backend para poder diagnosticarlo.
+      const detail =
+        typeof error?.message === 'string' && error.message.trim()
+          ? error.message.trim()
+          : '';
+      Alert.alert(
+        'Error',
+        detail
+          ? `Hubo un problema al crear la acción: ${detail}`
+          : 'Hubo un problema al crear la acción. Inténtalo de nuevo.'
+      );
     }
   };
 

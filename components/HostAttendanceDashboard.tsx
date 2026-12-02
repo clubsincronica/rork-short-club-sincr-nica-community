@@ -79,7 +79,11 @@ export function HostAttendanceDashboard({ visible, onClose }: HostAttendanceDash
   const hostedEventsData = useMemo(() => {
     if (!currentUser) return [];
     
-    const myEvents = events.filter((event: any) => event.providerId === currentUser.id);
+    // DNR: comparar como string. `event.providerId` llega como number de la
+    // API y `currentUser.id` es string -> con `===` el panel salía vacío.
+    const myEvents = events.filter(
+      (event: any) => String(event.providerId ?? '') === String(currentUser.id ?? '')
+    );
     
     return myEvents.map((event: any) => {
       const eventReservations = userReservations.filter((res: any) => res.eventId === event.id);

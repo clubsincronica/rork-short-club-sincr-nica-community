@@ -18,10 +18,16 @@ export const CLUB_OWNER_EMAIL = 'matias.cazeaux@gmail.com';
 /**
  * Cuentas del club. Cualquiera de estas puede administrar los eventos
  * (crear/editar/borrar) aunque en la base no tenga is_host = 1.
+ *
+ * DNR: la cuenta real de Eul arra es `eularra@gmail.com` (user id 20 en
+ * prod). Estaba anotada como `eu.larra@gmail.com` (con punto), así que NO
+ * coincidía nunca con el email de la sesión y quedaba sin permisos de
+ * club (no podía crear eventos ni gestionar los del club).
  */
 export const CLUB_ADMIN_EMAILS = [
   'matias.cazeaux@gmail.com',
   'tom_weasley@hotmail.com',
+  'eularra@gmail.com',
   'eu.larra@gmail.com',
 ];
 

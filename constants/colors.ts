@@ -66,7 +66,19 @@ export const Gradients = {
   // efecto de vidrio y deja leer `Colors.text` encima.
   floating: ['rgba(42, 76, 96, 0.92)', 'rgba(29, 62, 75, 0.88)'] as const,
   // Background gradients
-  darkToLight: ['#0f1a24', '#16293a', '#2a4c60', '#357188', '#5d7d88', '#8f8b80', '#99eef5', '#fdae93'] as const,
+  //
+  // DNR: el fondo de la app NO puede terminar en coral (#fdae93). Ese stop
+  // venía de la paleta pastel pre-night-sky y en Android terminaba pintando
+  // TODO el fondo del tab Perfil de coral (la web interpolaba bien).
+  //
+  // La causa: `expo-linear-gradient` en Android ABORTA el gradiente si
+  // `colors.length !== locations.length`
+  // (android/.../LinearGradientView.java -> drawGradient():
+  //  `if (mColors == null || (mLocations != null && mColors.length != mLocations.length)) return;`)
+  // y queda el shader degenerado, que pinta todo con el ÚLTIMO color.
+  // Por eso: sólo tonos night sky y `locations` con el MISMO largo que
+  // `colors` (en ConstellationBackground se derivan de la longitud).
+  nightSky: ['#0f1a24', '#16293a', '#2a4c60', '#357188'] as const,
   galaxy: ['#16293a', '#357188', '#5d7d88'] as const,
   constellation: ['rgba(22, 41, 58, 0.8)', 'rgba(29, 62, 75, 0.4)', 'rgba(53, 113, 136, 0.2)'] as const,
 };
