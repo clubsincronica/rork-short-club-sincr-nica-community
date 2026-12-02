@@ -477,6 +477,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.5)',
   },
   imageIndicatorDotActive: {
+    // Dot blanco sobre la foto: el activo tiene que destacar del inactivo.
     backgroundColor: Colors.white,
   },
   cameraButton: {

@@ -573,7 +573,7 @@ const tabStyles = StyleSheet.create({
     paddingVertical: 12, marginBottom: 20,
     borderWidth: 1.5, borderColor: Colors.primary + '40', borderStyle: 'dashed',
   },
-  addSubBtnText: { fontSize: 15, fontWeight: '700', color: Colors.primary },
+  addSubBtnText: { fontSize: 15, fontWeight: '700', color: Colors.white },
   empty: { alignItems: 'center', paddingVertical: 40 },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: Colors.text, marginTop: 12 },
   emptySub: { fontSize: 13, color: Colors.textLight, textAlign: 'center', marginTop: 6, lineHeight: 18 },

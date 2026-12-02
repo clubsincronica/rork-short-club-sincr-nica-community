@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
   },
   monthCaret: {
     fontSize: 11,
-    color: Colors.primary,
+    color: Colors.white,
     marginTop: 2,
   },
   gridContent: {

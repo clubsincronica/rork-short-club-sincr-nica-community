@@ -1054,7 +1054,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   addSlotText: {
-    color: Colors.primary,
+    color: Colors.clay,
     fontWeight: '500',
     fontSize: 14,
   },

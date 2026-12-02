@@ -62,10 +62,32 @@ const DARK_TEXT = new Set([
 const MEDIUM_BG = new Set(['Colors.secondary']);
 
 /**
+ * Fondos OSCUROS: si el texto encima es oscuro (`Colors.primary`, `Colors.ink`),
+ * tampoco se lee. Es el caso inverso al que buscaba el auditor original
+ * y aparece cuando una superficie clara pasa a `Colors.surface` y el texto
+ * se queda con el color que tenía para el fondo blanco.
+ */
+const DARK_BG = new Set([
+  'Colors.surface',
+  'Colors.surfaceStrong',
+  'Colors.surfaceLight',
+  'Colors.panel',
+  'Colors.panelElevated',
+  'Colors.primary',
+  'Colors.primaryLight',
+  'Colors.deep',
+  'Colors.background',
+  'Colors.ink',
+]);
+
+/**
  * Overrides explícitos por nombre de estilo (ganan sobre las heurísticas).
  * Se fueron nutriendo con los casos reales del repo.
  */
 const SURFACE_OVERRIDES: Record<string, string> = {
+  // Dots de indicador de galería: van sobre la foto, no sobre el tema.
+  imageIndicatorActive: 'Colors.white',
+  imageIndicatorDotActive: 'Colors.white',
   // Inputs: necesitan opacidad o el placeholder se pierde.
   input: 'Colors.panel',
   textArea: 'Colors.panel',
@@ -113,6 +135,17 @@ const TEXT_OVERRIDES: Record<string, string> = {
 };
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
+
+/** ¿El fondo es oscuro? (no soporta texto oscuro encima) */
+function isDarkBg(value: string): boolean {
+  const v = value.trim();
+  if (DARK_BG.has(colorKey(v))) return true;
+  // `Colors.primary + '30'`, `Colors.deep + '40'`: sigue siendo oscuro.
+  if (/^Colors\.(primary|primaryLight|deep|background|ink)\s*\+\s*['"][0-9a-fA-F]{2}['"]$/.test(v)) {
+    return true;
+  }
+  return false;
+}
 
 /** ¿El fondo soporta texto claro? (blanco, pastel o gris medio) */
 function isLightBg(value: string): boolean {
@@ -194,7 +227,8 @@ function accentFor(styleName: string): string {
   if (override) return override;
   const n = styleName.toLowerCase();
   if (/price|amount|cost|total/.test(n)) return 'Colors.gold';
-  if (/btn|button/.test(n)) return 'Colors.white';
+  if (/btn|button|badge|caret/.test(n)) return 'Colors.white';
+  if (/date|time|when/.test(n)) return 'Colors.clay';
   return 'Colors.clay';
 }
 
@@ -425,10 +459,75 @@ type Finding = {
   kind: 'ILEGIBLE' | 'DARKTEXT';
 };
 
+/**
+ * Empareja cada superficie con sus estilos de texto asociados por convención
+ * de nombre (`foo` -> `fooText`, `fooTitle`, `fooLabel`, ...).
+ *
+ * El stack del JSX no alcanza cuando el `<Text>` es hermano del `<View>`
+ * con fondo (o cuando el texto vive dentro de un `<TouchableOpacity>`
+ * que sí tiene el fondo pero cuyo ancestro con `backgroundColor` es otro).
+ * Esta regla por nombre cubre ese hueco.
+ */
+const TEXT_SUFFIXES = [
+  'Text',
+  'Title',
+  'Label',
+  'Subtext',
+  'Subtitle',
+  'Description',
+  'Caption',
+  'Placeholder',
+  'Value',
+  'Name',
+  'Hint',
+  'Sub',
+  'Note',
+  'Price',
+  'Count',
+  'Number',
+  'Badge',
+  'ButtonText',
+  'BtnText',
+  'Item',
+  'Info',
+  'Slot',
+  'Preview',
+  'Summary',
+  'Type',
+  'Date',
+  'Category',
+  'Status',
+  'Action',
+  'Chip',
+  'Tag',
+  'Role',
+  'Email',
+  'Location',
+  'Rating',
+  'Meta',
+  'Amount',
+  'Total',
+  'Duration',
+  'Schedule',
+  'Amenity',
+  'Header',
+  'Row',
+];
+
+function childTextStyles(surfaceName: string, allNames: string[]): string[] {
+  const out: string[] = [];
+  for (const suffix of TEXT_SUFFIXES) {
+    const candidate = surfaceName + suffix;
+    if (allNames.includes(candidate)) out.push(candidate);
+  }
+  return out;
+}
+
 function analyze(src: string) {
   const { entries } = parseStyles(src);
   const texts = parseJsxTexts(src);
   const byName = new Map(entries.map((e) => [e.name, e]));
+  const allNames = entries.map((e) => e.name);
 
   const surfaces: Surface[] = entries
     .filter((e) => e.props.backgroundColor && isLightBg(e.props.backgroundColor))
@@ -439,6 +538,28 @@ function analyze(src: string) {
     }));
 
   const findings: Finding[] = [];
+  const seen = new Set<string>();
+
+  const report = (
+    use: TextUse,
+    textEntry: StyleEntry,
+    textColor: string,
+    effective: { name: string; bg: string },
+    kind: Finding['kind']
+  ) => {
+    const key = `${use.styleName}|${effective.name}|${kind}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    findings.push({
+      file: '',
+      line: use.line,
+      surface: effective.name,
+      bg: effective.bg,
+      text: textEntry.name,
+      textColor,
+      kind,
+    });
+  };
 
   for (const use of texts) {
     if (!use.styleName) continue;
@@ -456,26 +577,63 @@ function analyze(src: string) {
         break;
       }
     }
-    if (!effective || !isLightBg(effective.bg)) continue;
+    if (!effective) continue;
 
-    if (isLightText(textColor)) {
+    // A) Texto claro sobre fondo claro → ilegible.
+    if (isLightText(textColor) && isLightBg(effective.bg)) {
+      report(use, textEntry, textColor, effective, 'ILEGIBLE');
+      continue;
+    }
+
+    // B) Texto oscuro sobre fondo oscuro → ilegible (el inverso: una card
+    //    que pasó a `Colors.surface` y dejó su texto en `Colors.primary`).
+    if (isDarkText(textColor) && isDarkBg(effective.bg)) {
+      report(use, textEntry, textColor, effective, 'DARKTEXT');
+      continue;
+    }
+
+    // C) Texto oscuro sobre fondo claro → se rompe al migrar el fondo.
+    if (isDarkText(textColor) && isLightBg(effective.bg)) {
+      report(use, textEntry, textColor, effective, 'DARKTEXT');
+    }
+  }
+
+  // D) Regla por nombre: cubre el caso en que el <Text> es hermano del
+  //    <View> con fondo y el stack del JSX no los relaciona.
+  for (const surface of surfaces) {
+    for (const childName of childTextStyles(surface.name, allNames)) {
+      const child = byName.get(childName)!;
+      const childColor = child.props.color;
+      if (!childColor) continue;
+      if (isLightText(childColor)) {
+        findings.push({
+          file: '',
+          line: child.line,
+          surface: surface.name,
+          bg: surface.bg,
+          text: child.name,
+          textColor: childColor,
+          kind: 'ILEGIBLE',
+        });
+      }
+    }
+  }
+
+  // E) Textos oscuros sobre superficies OSCURAS emparejadas por nombre.
+  for (const entry of entries) {
+    if (!entry.props.backgroundColor) continue;
+    if (!isDarkBg(entry.props.backgroundColor)) continue;
+    for (const childName of childTextStyles(entry.name, allNames)) {
+      const child = byName.get(childName)!;
+      const childColor = child.props.color;
+      if (!childColor || !isDarkText(childColor)) continue;
       findings.push({
         file: '',
-        line: use.line,
-        surface: effective.name,
-        bg: effective.bg,
-        text: textEntry.name,
-        textColor,
-        kind: 'ILEGIBLE',
-      });
-    } else if (isDarkText(textColor)) {
-      findings.push({
-        file: '',
-        line: use.line,
-        surface: effective.name,
-        bg: effective.bg,
-        text: textEntry.name,
-        textColor,
+        line: child.line,
+        surface: entry.name,
+        bg: entry.props.backgroundColor,
+        text: child.name,
+        textColor: childColor,
         kind: 'DARKTEXT',
       });
     }
@@ -489,7 +647,7 @@ function analyze(src: string) {
 function fixFile(file: string): { changed: number; notes: string[] } {
   let src = fs.readFileSync(file, 'utf8');
   const { entries, surfaces, findings, byName } = analyze(src);
-  if (!surfaces.length) return { changed: 0, notes: [] };
+  if (!surfaces.length && !findings.length) return { changed: 0, notes: [] };
 
   // Textos que hay que aclarar: los oscuros que viven sobre una superficie clara.
   const darkTextsToFix = new Set(

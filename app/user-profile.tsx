@@ -847,7 +847,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
   },
   followButtonText: {
-    color: Colors.primary,
+    color: Colors.white,
     fontSize: 16,
     fontWeight: '600',
   },

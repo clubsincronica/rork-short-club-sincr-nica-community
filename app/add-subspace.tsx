@@ -512,7 +512,7 @@ const styles = StyleSheet.create({
   typeDesc: { fontSize: 11, color: Colors.textLight, marginTop: 1 },
   capacityRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 6, marginBottom: 4 },
   capacityBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.primary + '20', alignItems: 'center', justifyContent: 'center' },
-  capacityBtnText: { fontSize: 22, color: Colors.primary, fontWeight: '700', lineHeight: 24 },
+  capacityBtnText: { fontSize: 22, color: Colors.white, fontWeight: '700', lineHeight: 24 },
   capacityValue: { fontSize: 22, fontWeight: '800', color: Colors.text, minWidth: 30, textAlign: 'center' },
   pricingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   billingToggle: {

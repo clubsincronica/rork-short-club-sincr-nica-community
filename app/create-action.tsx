@@ -912,7 +912,7 @@ export default function CreateActionScreen() {
           </View>
         ) : (
           <TouchableOpacity style={styles.imagePickerButton} onPress={pickImage}>
-            <ImageIcon size={22} color={Colors.primary} />
+            <ImageIcon size={22} color={Colors.clay} />
             <Text style={styles.imagePickerText}>Elegir una foto</Text>
           </TouchableOpacity>
         )}
@@ -1885,7 +1885,7 @@ const styles = StyleSheet.create({
   imagePickerText: {
     fontSize: 14,
     fontWeight: '500',
-    color: Colors.primary,
+    color: Colors.clay,
   },
   imagePreviewWrap: {
     borderRadius: 12,
@@ -2166,7 +2166,7 @@ const styles = StyleSheet.create({
   },
   addSlotText: {
     fontSize: 16,
-    color: Colors.primary,
+    color: Colors.clay,
     fontWeight: '500',
   },
 

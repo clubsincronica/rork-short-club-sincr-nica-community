@@ -343,11 +343,11 @@ const styles = StyleSheet.create({
   nightsValue: {
     fontSize: 20,
     fontWeight: '700',
-    color: Colors.primary,
+    color: Colors.clay,
   },
   nightsLabel: {
     fontSize: 10,
-    color: Colors.primary,
+    color: Colors.clay,
     marginTop: 2,
   },
   header: {

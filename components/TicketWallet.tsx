@@ -644,7 +644,7 @@ const styles = StyleSheet.create({
   instructionsTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.primary,
+    color: Colors.clay,
     marginBottom: 8,
   },
   instructionsText: {

@@ -874,7 +874,7 @@ const styles = StyleSheet.create({
   },
   backToSelectionText: {
     fontSize: 16,
-    color: Colors.primary,
+    color: Colors.clay,
   },
   instructionsContainer: {
     backgroundColor: '#f8f9fa',

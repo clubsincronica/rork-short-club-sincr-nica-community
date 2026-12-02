@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
     userRole: {
         fontSize: 12,
         fontWeight: '600',
-        color: Colors.primary,
+        color: Colors.clay,
         textTransform: 'uppercase',
     },
     superuserRole: {

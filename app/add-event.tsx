@@ -926,7 +926,7 @@ const styles = StyleSheet.create({
   imagePickerText: {
     fontSize: 14,
     fontWeight: '500',
-    color: Colors.primary,
+    color: Colors.clay,
   },
   imagePreviewWrap: {
     borderRadius: 12,
