@@ -53,7 +53,11 @@ export default function ServiceDetailScreen() {
   useEffect(() => {
     console.log('Service Detail: Received params:', params);
     loadServiceDetail();
-  }, [params.serviceId]);
+    // DNR: `realServices` va en las dependencias. Los servicios llegan por
+    // React Query (asincronico): con solo `[params.serviceId]` el efecto
+    // corria con la lista VACIA y la pantalla caia en "Servicio no
+    // encontrado" sin volver a intentarlo cuando los datos llegaban.
+  }, [params.serviceId, realServices]);
 
   const loadServiceDetail = () => {
     try {
