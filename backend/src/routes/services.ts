@@ -46,6 +46,9 @@ router.post('/', authenticateJWT, async (req: any, res) => {
         });
         res.status(201).json({ id: result.lastID, message: 'Service created successfully' });
     } catch (error: any) {
+        // Sin esto el error se perdía: el front sólo veía un 500 genérico y
+        // no había forma de saber la causa (p.ej. columna faltante en Postgres).
+        console.error('[POST /api/services] Error creating service:', error?.message || error);
         res.status(500).json({ error: error.message });
     }
 });
