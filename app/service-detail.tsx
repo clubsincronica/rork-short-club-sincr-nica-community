@@ -65,7 +65,11 @@ export default function ServiceDetailScreen() {
       console.log('Service Detail: Loading service with ID:', serviceId, 'Name:', serviceName);
 
       // First, check real services from the store
-      let foundService: any = realServices.find(s => s.id === serviceId);
+      // DNR: el id de la API es NUMERO y el param de la ruta es STRING
+      // (`serviceId` siempre llega como texto). Con `===` la busqueda nunca
+      // encontraba el servicio y la pantalla caia siempre en "Servicio no
+      // encontrado": no se podia ver ni reservar ningun servicio de la API.
+      let foundService: any = realServices.find(s => String(s.id) === String(serviceId));
 
       if (foundService) {
         console.log('Service Detail: ✅ Found real service:', foundService.title, foundService.id);
