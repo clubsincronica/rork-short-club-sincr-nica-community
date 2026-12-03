@@ -408,13 +408,13 @@ export default function CheckoutScreen() {
       <View style={styles.itemHeader}>
         <View style={styles.itemIcon}>
           {item.type === 'event' ? (
-            <Calendar size={20} color={Colors.primaryDark} />
+            <Calendar size={20} color={Colors.text} />
           ) : item.type === 'service' ? (
-            <Sparkles size={20} color={Colors.primaryDark} />
+            <Sparkles size={20} color={Colors.text} />
           ) : item.type === 'product' ? (
-            <ShoppingBag size={20} color={Colors.primaryDark} />
+            <ShoppingBag size={20} color={Colors.text} />
           ) : (
-            <Home size={20} color={Colors.primaryDark} />
+            <Home size={20} color={Colors.text} />
           )}
         </View>
         <View style={styles.itemInfo}>
@@ -695,7 +695,9 @@ const styles = StyleSheet.create({
   itemType: {
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.primaryDark,
+    // `Colors.primaryDark` (#357188) daba 2.6:1 sobre la superficie night sky
+    // (falla WCAG AA). `Colors.clay` es el tono legible de la app.
+    color: Colors.clay,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -707,7 +709,8 @@ const styles = StyleSheet.create({
   },
   itemSubtitle: {
     fontSize: 13,
-    color: Colors.secondary,
+    // `Colors.secondary` (#8f8b80) daba 4.15:1 (falla AA por poco).
+    color: Colors.textMuted,
     marginTop: 2,
   },
   itemPrice: {
@@ -733,7 +736,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.primary,
+    // El card del total era `Colors.primary` (#16293a) sobre una superficie
+    // night sky: 1.05:1 (el card no se veía). Ahora es vidrio con borde.
+    backgroundColor: Colors.surfaceStrong,
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
     borderRadius: 14,
     padding: 16,
     marginBottom: 16,
