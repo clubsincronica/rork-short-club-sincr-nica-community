@@ -292,7 +292,7 @@ export default function ProductDetailScreen() {
         {/* Stock Status */}
         <View style={styles.stockSection}>
           <View style={styles.stockInfo}>
-            <CheckCircle size={16} color={Colors.success} />
+            <CheckCircle size={16} color={Colors.successText} />
             <Text style={styles.stockText}>
               {product.inStock ? `En stock (${product.stockCount} disponibles)` : 'Agotado'}
             </Text>

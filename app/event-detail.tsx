@@ -519,7 +519,7 @@ export default function EventDetailScreen() {
           </View>
 
           <View style={styles.attendanceSection}>
-            <Users size={18} color={Colors.primary} />
+            <Users size={18} color={Colors.text} />
             <Text style={styles.attendanceText}>
               {event.currentAttendees}/{event.maxAttendees} inscritos
             </Text>
