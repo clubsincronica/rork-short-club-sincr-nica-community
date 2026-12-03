@@ -209,7 +209,7 @@ export default function MisEspaciosScreen() {
             onPress={() => router.push('/calendar')}
           >
             <View style={[styles.quickLinkIcon, { backgroundColor: '#6aaaca20' }]}>
-              <Calendar size={20} color={Colors.primary} />
+              <Calendar size={20} color={Colors.text} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.quickLinkTitle}>Mi Calendario</Text>
@@ -271,11 +271,11 @@ function SpaceCard({ space, onManage, onPublishToggle, onDelete }: {
       {/* Stats row */}
       <View style={cardStyles.statsRow}>
         <View style={cardStyles.statItem}>
-          <Layers size={14} color={Colors.primary} />
+          <Layers size={14} color={Colors.text} />
           <Text style={cardStyles.statText}>{space.subSpaces.length} sub-espacios</Text>
         </View>
         <View style={cardStyles.statItem}>
-          <Eye2 size={14} color={Colors.success} />
+          <Eye2 size={14} color={Colors.successText} />
           <Text style={cardStyles.statText}>{activeSubSpaces.length} activos</Text>
         </View>
         {space.rating > 0 && (

@@ -162,23 +162,23 @@ export default function AdminScreen() {
                         </View>
 
                         <View style={[styles.statCard, { backgroundColor: Colors.accent }]}>
-                            <MessageSquare size={24} color="white" />
-                            <Text style={styles.statValue}>{stats.conversations?.total || 0}</Text>
-                            <Text style={styles.statLabel}>Conversaciones</Text>
+                            <MessageSquare size={24} color={Colors.textOnGold} />
+                            <Text style={[styles.statValue, styles.statValueOnLight]}>{stats.conversations?.total || 0}</Text>
+                            <Text style={[styles.statLabel, styles.statLabelOnLight]}>Conversaciones</Text>
                         </View>
 
                         <View style={[styles.statCard, { backgroundColor: Colors.goldDark }]}>
-                            <DollarSign size={24} color="white" />
-                            <Text style={styles.statValue}>{stats.transactions?.total || 0}</Text>
-                            <Text style={styles.statLabel}>Transacciones</Text>
+                            <DollarSign size={24} color={Colors.textOnGold} />
+                            <Text style={[styles.statValue, styles.statValueOnLight]}>{stats.transactions?.total || 0}</Text>
+                            <Text style={[styles.statLabel, styles.statLabelOnLight]}>Transacciones</Text>
                         </View>
 
                         <View style={[styles.statCard, { backgroundColor: Colors.secondaryLight }]}>
-                            <TrendingUp size={24} color="white" />
-                            <Text style={styles.statValue}>
+                            <TrendingUp size={24} color={Colors.textOnGold} />
+                            <Text style={[styles.statValue, styles.statValueOnLight]}>
                                 ${stats.revenue?.total?.toFixed(2) || '0.00'}
                             </Text>
-                            <Text style={styles.statLabel}>Ingresos ({stats.revenue?.currency})</Text>
+                            <Text style={[styles.statLabel, styles.statLabelOnLight]}>Ingresos ({stats.revenue?.currency})</Text>
                         </View>
                     </View>
 
@@ -355,11 +355,19 @@ const styles = StyleSheet.create({
         color: 'white',
         marginTop: 8,
     },
+    // Las tarjetas de estadísticas con fondo CLARO (coral, gold, clay) necesitan
+    // tinta oscura: con blanco quedaba en 1.28:1 - 2.23:1 (ilegible).
+    statValueOnLight: {
+        color: Colors.textOnGold,
+    },
     statLabel: {
         fontSize: 12,
         color: 'rgba(255,255,255,0.9)',
         marginTop: 4,
         textAlign: 'center',
+    },
+    statLabelOnLight: {
+        color: Colors.textOnGold,
     },
     section: {
         backgroundColor: Colors.panel,

@@ -46,15 +46,17 @@ export default function BankAccountsManagement() {
     loadBankAccounts();
   }, [loadBankAccounts]);
 
+  // Paleta propia migrada al tema night sky (antes usaba azules/verdes
+  // hardcodeados sobre superficies claras: el título quedaba en 1.03:1).
   const bankColors = {
-    primary: '#2563eb',
-    primaryLight: '#3b82f6',
-    primaryDark: '#1d4ed8',
-    secondary: '#eff6ff',
-    accent: '#1e40af',
-    success: '#059669',
-    card: '#f8fafc',
-    border: '#cbd5e1',
+    primary: Colors.clay,
+    primaryLight: Colors.textLight,
+    primaryDark: Colors.clay,
+    secondary: Colors.surface,
+    accent: Colors.clay,
+    success: Colors.successText,
+    card: Colors.surfaceStrong,
+    border: Colors.textMuted,
   };
 
   const resetForm = () => {
@@ -219,7 +221,7 @@ export default function BankAccountsManagement() {
                     onPress={() => handleDelete(account.id)}
                     style={styles.deleteButton}
                   >
-                    <Trash2 size={16} color={Colors.error} />
+                    <Trash2 size={16} color={Colors.danger} />
                     <Text style={styles.deleteButtonText}>Eliminar</Text>
                   </TouchableOpacity>
                 </View>
@@ -254,7 +256,7 @@ export default function BankAccountsManagement() {
               Agrega tu primera cuenta bancaria para comenzar a recibir pagos
             </Text>
             <TouchableOpacity onPress={openAddModal} style={styles.emptyButton}>
-              <Plus size={20} color={Colors.white} />
+              <Plus size={20} color={Colors.textOnGold} />
               <Text style={styles.emptyButtonText}>Agregar Primera Cuenta</Text>
             </TouchableOpacity>
           </View>
@@ -380,7 +382,7 @@ export default function BankAccountsManagement() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: Colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -388,9 +390,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.panel,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: Colors.surfaceBorder,
   },
   backButton: {
     padding: 8,
@@ -415,18 +417,18 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     marginTop: 20,
-    shadowColor: '#1e40af',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 4,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: Colors.surfaceBorder,
   },
   instructionsTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#1e40af',
+    color: Colors.clay,
     marginBottom: 8,
   },
   instructionsText: {
@@ -443,13 +445,13 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 20,
     marginBottom: 16,
-    shadowColor: '#1e40af',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 3,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: Colors.surfaceBorder,
   },
   accountHeader: {
     flexDirection: 'row',
@@ -458,7 +460,7 @@ const styles = StyleSheet.create({
   bankIcon: {
     width: 40,
     height: 40,
-    backgroundColor: '#eff6ff',
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -470,7 +472,7 @@ const styles = StyleSheet.create({
   bankName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1e40af',
+    color: Colors.clay,
     marginBottom: 4,
   },
   accountNumber: {
@@ -485,11 +487,11 @@ const styles = StyleSheet.create({
   },
   nickname: {
     fontSize: 12,
-    color: '#059669',
+    color: Colors.successText,
     fontStyle: 'italic',
   },
   percentageContainer: {
-    backgroundColor: '#eff6ff',
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
@@ -498,20 +500,20 @@ const styles = StyleSheet.create({
   percentageValue: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1e40af',
+    color: Colors.gold,
   },
   accountActions: {
     flexDirection: 'row',
     marginTop: 16,
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: Colors.surfaceBorder,
     gap: 12,
   },
   editButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
+    backgroundColor: Colors.surfaceStrong,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
@@ -520,12 +522,12 @@ const styles = StyleSheet.create({
   editButtonText: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#1e40af',
+    color: Colors.clay,
   },
   deleteButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fef2f2',
+    backgroundColor: 'rgba(255, 154, 133, 0.15)',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
@@ -534,19 +536,19 @@ const styles = StyleSheet.create({
   deleteButtonText: {
     fontSize: 14,
     fontWeight: '500',
-    color: Colors.error,
+    color: Colors.danger,
   },
   summaryCard: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 16,
     padding: 20,
     borderWidth: 2,
-    borderColor: '#e2e8f0',
+    borderColor: Colors.surfaceBorder,
   },
   summaryTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1e40af',
+    color: Colors.clay,
     marginBottom: 12,
   },
   summaryRow: {
@@ -562,7 +564,7 @@ const styles = StyleSheet.create({
   summaryValue: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1e40af',
+    color: Colors.gold,
   },
   emptyState: {
     alignItems: 'center',
@@ -587,7 +589,8 @@ const styles = StyleSheet.create({
   emptyButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1e40af',
+    justifyContent: 'center',
+    backgroundColor: Colors.gold,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 12,
@@ -596,7 +599,7 @@ const styles = StyleSheet.create({
   emptyButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   modalOverlay: {
     flex: 1,
@@ -615,7 +618,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: Colors.surfaceBorder,
   },
   modalTitle: {
     fontSize: 20,
@@ -647,24 +650,26 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 2,
-    borderColor: '#e2e8f0',
+    borderColor: Colors.surfaceBorder,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
     fontSize: 16,
     color: Colors.text,
-    backgroundColor: Colors.panel,
+    // `Colors.panelElevated`: el modal ya es `Colors.panel`, con el mismo
+    // color el input no se distinguia.
+    backgroundColor: Colors.panelElevated,
   },
   modalFooter: {
     flexDirection: 'row',
     padding: 20,
     gap: 12,
     borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
+    borderTopColor: Colors.surfaceBorder,
   },
   cancelButton: {
     flex: 1,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: Colors.surfaceStrong,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
@@ -672,11 +677,11 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.textLight,
+    color: Colors.text,
   },
   saveButton: {
     flex: 1,
-    backgroundColor: '#1e40af',
+    backgroundColor: Colors.gold,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
@@ -684,6 +689,6 @@ const styles = StyleSheet.create({
   saveButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
 });
