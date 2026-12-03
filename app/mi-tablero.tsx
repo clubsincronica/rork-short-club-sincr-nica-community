@@ -239,7 +239,11 @@ export default function MiTableroScreen() {
 
   const handleDeletePriorityItem = async (item: ProfilePriorityItem) => {
     const itemId = item.id;
-    const rawId = itemId.startsWith('event-') ? itemId.replace('event-', '') : itemId;
+    // DNR: el id de un servicio/producto viene como NÚMERO de la API; llamar
+    // `.startsWith` sobre él reventaba con "t.startsWith is not a function".
+    const rawId = String(item.id).startsWith('event-')
+      ? String(item.id).replace('event-', '')
+      : String(item.id);
     // `ProfilePriorityItem['type']` no declara 'lodging' (aunque en runtime el
     // tablero sí arma offerings de tipo alojamiento) -> comparar como string.
     const tipo = String(item.type);
@@ -252,13 +256,13 @@ export default function MiTableroScreen() {
         // `priorityBoard` local del usuario, así que sin esta parte el
         // elemento seguía apareciendo después de "borrarlo".
         if (tipo === 'service') {
-          await deleteService(String(rawId));
+          await deleteService(rawId);
         } else if (tipo === 'product') {
-          await deleteProduct(String(rawId));
+          await deleteProduct(rawId);
         } else if (tipo === 'lodging') {
-          await deleteLodging(String(rawId));
+          await deleteLodging(rawId);
         } else if (tipo === 'event') {
-          await deleteEvent(String(rawId));
+          await deleteEvent(rawId);
         }
 
         // Y si estaba además en el priorityBoard local, sacarlo de ahí.

@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   itemsContent: { paddingRight: 20 },
   item: { 
     width: 300, 
-    height: 450, 
+    minHeight: 450,
     marginRight: 16,
     backgroundColor: Colors.surface,
     borderRadius: 20,
@@ -155,9 +155,8 @@ const styles = StyleSheet.create({
   cardContent: { 
     padding: 20, 
     flex: 1, 
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     alignItems: 'stretch',
-    minHeight: 400,
     backgroundColor: 'transparent'
   },
   itemTitle: { 
@@ -209,13 +208,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.surfaceBorder,
-    backgroundColor: Colors.panel,
+    marginTop: 'auto',
+    paddingTop: 12,
+    paddingBottom: 4,
+    borderTopWidth: 1,
+    borderTopColor: Colors.surfaceBorder,
   },
   deleteButtonText: {
     fontSize: 13,
