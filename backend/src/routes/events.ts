@@ -73,7 +73,11 @@ router.put('/:id', authenticateJWT, async (req: any, res: express.Response) => {
         const allEvents = await eventQueries.getEvents();
         const event = allEvents.find((e: any) => e.id === id);
         if (!event) return res.status(404).json({ error: 'Event not found' });
-        if (event.provider_id !== req.user.userId && req.user.role !== 'admin') {
+        // El rol se resuelve desde la DB (el del JWT puede estar viejo) y
+        // `superuser` (admin del club) puede editar eventos de otros.
+        const role = await resolveCurrentRole(req);
+        const isPrivileged = role === 'admin' || role === 'superuser';
+        if (String(event.provider_id) !== String(req.user.userId) && !isPrivileged) {
             return res.status(403).json({ error: 'Forbidden: You do not own this event' });
         }
 
@@ -94,7 +98,12 @@ router.delete('/:id', authenticateJWT, async (req: any, res: express.Response) =
         const allEvents = await eventQueries.getEvents();
         const event = allEvents.find((e: any) => e.id === id);
         if (!event) return res.status(404).json({ error: 'Event not found' });
-        if (event.provider_id !== req.user.userId && req.user.role !== 'admin') {
+        // El rol se resuelve desde la DB (el del JWT puede estar viejo) y
+        // `superuser` (admin del club) puede borrar eventos de otros: si no,
+        // un evento de prueba de otro proveedor quedaba impagable de borrar.
+        const role = await resolveCurrentRole(req);
+        const isPrivileged = role === 'admin' || role === 'superuser';
+        if (String(event.provider_id) !== String(req.user.userId) && !isPrivileged) {
             return res.status(403).json({ error: 'Forbidden: You do not own this event' });
         }
 

@@ -25,6 +25,19 @@ async function fetchCurrentRole(userId: number): Promise<string | null> {
 }
 
 /**
+ * Resuelve el rol ACTUAL del usuario (desde la DB, con fallback al JWT).
+ *
+ * Sirve para los handlers que necesitan una excepción por rol (p.ej. un
+ * superuser que puede borrar un evento de otro) SIN dejar el endpoint como
+ * "sólo admin": el rol del JWT puede estar viejo.
+ */
+export async function resolveCurrentRole(req: Request): Promise<string> {
+    if (!req.user) return 'user';
+    const dbRole = await fetchCurrentRole(req.user.userId);
+    return dbRole || (req.user as any).role || 'user';
+}
+
+/**
  * Role-based authorization middleware
  */
 export function requireRole(...allowedRoles: string[]) {
