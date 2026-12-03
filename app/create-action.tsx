@@ -1660,6 +1660,7 @@ export default function CreateActionScreen() {
             <TextInput
               style={styles.modalInput}
               placeholder="10:00-12:00"
+              placeholderTextColor={Colors.textLight}
               value={newTimeSlot}
               onChangeText={setNewTimeSlot}
               maxLength={11}
@@ -2242,6 +2243,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 20,
     fontFamily: 'monospace',
+    // Sin `color`, react-native-web pinta el texto negro sobre `modalContent`
+    // (Colors.panel oscuro) = ilegible mientras se escribe.
+    color: Colors.text,
   },
   modalButtons: {
     flexDirection: 'row',

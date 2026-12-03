@@ -827,6 +827,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 14,
     maxHeight: 100,
+    // react-native-web: sin `color` el TextInput cae al negro por defecto y el
+    // texto mientras se escribe queda oscuro sobre `messageInputContainer`
+    // (Colors.surface translúcido sobre fondo night sky) = ilegible.
+    color: Colors.text,
   },
   sendButton: {
     // Gold: el botón de enviar era `Colors.primary` sobre el fondo de la
