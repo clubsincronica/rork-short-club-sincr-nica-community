@@ -1,11 +1,15 @@
 import { Link, Stack } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 
+import { Colors } from "../constants/colors";
+
 export default function NotFoundScreen() {
   return (
     <>
       <Stack.Screen options={{ title: "Oops!" }} />
       <View style={styles.container}>
+        {/* Sin color explícito el título caía a negro sobre el fondo night
+            sky = 1.19:1 (invisible). */}
         <Text style={styles.title}>This screen doesn&apos;t exist.</Text>
 
         <Link href="/" style={styles.link}>
@@ -22,10 +26,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
+    backgroundColor: Colors.background,
   },
   title: {
     fontSize: 20,
     fontWeight: "bold",
+    color: Colors.text,
   },
   link: {
     marginTop: 15,
@@ -33,6 +39,7 @@ const styles = StyleSheet.create({
   },
   linkText: {
     fontSize: 14,
-    color: "#2e78b7",
+    // Gold de marca: el azul del template quedaba apagado sobre night sky.
+    color: Colors.gold,
   },
 });

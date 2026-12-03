@@ -682,6 +682,8 @@ const styles = StyleSheet.create({
   typeIcon: {
     fontSize: 32,
     marginBottom: 8,
+    // Sin color explícito el emoji caía a negro sobre la card oscura (1.19:1).
+    color: Colors.text,
   },
   typeTitle: {
     fontSize: 18,
@@ -886,7 +888,8 @@ const styles = StyleSheet.create({
   navButtonPrimaryText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
+    // Tinta: el fondo es el acento coral (#fdae93) y blanco = 1.82:1.
+    color: Colors.textOnGold,
     textAlign: 'center',
   },
 });

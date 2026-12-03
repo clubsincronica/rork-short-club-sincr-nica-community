@@ -361,8 +361,8 @@ export default function AddSpaceScreen() {
               />
               {!publishGateStatus.passed && (
                 <View style={{ marginLeft: 12 }}>
-                  <Text style={{ fontSize: 12, marginLeft: 12, marginBottom: 4 }}>Faltan:</Text>
-                  <Text style={{ marginLeft: 12, marginBottom: 4 }}>{publishGateStatus.missing.join(', ')}</Text>
+                  <Text style={{ fontSize: 12, marginLeft: 12, marginBottom: 4, color: Colors.textLight }}>Faltan:</Text>
+                  <Text style={{ marginLeft: 12, marginBottom: 4, color: Colors.warning }}>{publishGateStatus.missing.join(', ')}</Text>
                 </View>
               )}
             </View>
