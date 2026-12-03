@@ -857,7 +857,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   saveButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingVertical: 15,
     borderRadius: 8,
     alignItems: 'center',
@@ -866,7 +867,7 @@ const styles = StyleSheet.create({
   saveButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   backToSelectionButton: {
     paddingVertical: 15,

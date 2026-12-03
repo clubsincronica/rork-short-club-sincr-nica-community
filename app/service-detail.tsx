@@ -433,13 +433,14 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   backToServicesButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
   },
   backToServicesText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -710,9 +711,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.panel,
-    // El borde iba en `Colors.primary`, que es EXACTAMENTE el mismo color
-    // que el fondo del botón (`Colors.panel`): el borde era invisible.
+    // Vidrio: el fondo era `Colors.panel`, el MISMO color que la barra de
+    // acciones => el botón no se distinguía (1:1).
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
     borderColor: Colors.surfaceBorder,
     gap: 8,

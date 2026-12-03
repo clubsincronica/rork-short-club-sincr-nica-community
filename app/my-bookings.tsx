@@ -446,12 +446,13 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   primaryBtn: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 14,
   },
-  primaryBtnText: { color: Colors.white, fontWeight: '700', fontSize: 16 },
+  primaryBtnText: { color: Colors.textOnGold, fontWeight: '700', fontSize: 16 },
 });
 
 const cardStyles = StyleSheet.create({

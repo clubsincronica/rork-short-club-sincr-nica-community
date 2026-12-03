@@ -559,13 +559,14 @@ const styles = StyleSheet.create({
   },
   retryButton: {
     marginTop: 8,
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 20,
   },
   retryButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -711,7 +712,9 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   unreadBadge: {
-    backgroundColor: Colors.primary,
+    // Coral con tinta: el badge era `Colors.primary` sobre la card (1.05:1,
+    // invisible). `Colors.accent` + `Colors.textOnGold` = 8.4:1.
+    backgroundColor: Colors.accent,
     borderRadius: 10,
     minWidth: 20,
     height: 20,
@@ -722,7 +725,7 @@ const styles = StyleSheet.create({
   unreadCount: {
     fontSize: 12,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   chatContainer: {
     flex: 1,
@@ -784,7 +787,10 @@ const styles = StyleSheet.create({
   },
   messageSent: {
     alignSelf: 'flex-end',
-    backgroundColor: Colors.primary,
+    // `Colors.primary` (#16293a) sobre el fondo de la página = 1.18:1: la
+    // burbuja del mensaje enviado no se veía. `Colors.primaryDark` (#357188)
+    // da 2.5:1 contra el fondo y 4.5:1 con el texto.
+    backgroundColor: Colors.primaryDark,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 20,
@@ -823,7 +829,9 @@ const styles = StyleSheet.create({
     maxHeight: 100,
   },
   sendButton: {
-    backgroundColor: Colors.primary,
+    // Gold: el botón de enviar era `Colors.primary` sobre el fondo de la
+    // página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 20,
@@ -834,6 +842,6 @@ const styles = StyleSheet.create({
   sendButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
 });

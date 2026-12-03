@@ -458,7 +458,7 @@ export default function CalendarScreen() {
                 style={styles.reserveButton}
                 onPress={() => handleReserveEvent(item)}
               >
-                <ShoppingCart size={16} color={Colors.white} />
+                <ShoppingCart size={16} color={Colors.textOnGold} />
                 <Text style={styles.reserveButtonText}>Reservar</Text>
               </TouchableOpacity>
             ) : (
@@ -571,7 +571,7 @@ export default function CalendarScreen() {
                   style={styles.addEventButton}
                   onPress={() => router.push('/add-event')}
                 >
-                  <Plus size={20} color={Colors.white} />
+                  <Plus size={20} color={Colors.textOnGold} />
                 </TouchableOpacity>
               )}
             </View>
@@ -773,7 +773,7 @@ export default function CalendarScreen() {
           style={styles.cartButton}
           onPress={() => setIsCartModalVisible(true)}
         >
-          <ShoppingCart size={24} color={Colors.white} />
+          <ShoppingCart size={24} color={Colors.textOnGold} />
           <View style={styles.cartBadge}>
             <Text style={styles.cartBadgeText}>{cart.length}</Text>
           </View>
@@ -996,7 +996,7 @@ export default function CalendarScreen() {
                 <Text style={styles.clearCartText}>Vaciar Carrito</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.checkoutButton} onPress={handleCheckout}>
-                <CreditCard size={20} color={Colors.white} />
+                <CreditCard size={20} color={Colors.textOnGold} />
                 <Text style={styles.checkoutButtonText}>Proceder al Pago</Text>
               </TouchableOpacity>
             </View>
@@ -1184,7 +1184,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   addEventButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (el "+" era invisible).
+    backgroundColor: Colors.gold,
     width: 36,
     height: 36,
     borderRadius: 18,
@@ -1325,7 +1326,8 @@ const styles = StyleSheet.create({
   },
   reserveButton: {
     flexDirection: 'row',
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
@@ -1333,7 +1335,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   reserveButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -1378,13 +1380,14 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   createFirstEventButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
   },
   createFirstEventText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -1495,7 +1498,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 20,
     right: 20,
-    backgroundColor: Colors.primary,
+    // Gold: FAB sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     width: 56,
     height: 56,
     borderRadius: 28,
@@ -1589,15 +1593,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.panelElevated,
   },
   categoryChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (categoría elegida invisible).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   categoryChipText: {
     fontSize: 14,
     color: Colors.textLight,
   },
   categoryChipTextActive: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontWeight: '500',
   },
   switchGroup: {
@@ -1616,7 +1621,8 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   saveButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el modal = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     margin: 20,
     marginTop: 0,
     padding: 16,
@@ -1624,7 +1630,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   saveButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -1696,7 +1702,8 @@ const styles = StyleSheet.create({
   checkoutButton: {
     flex: 2,
     flexDirection: 'row',
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la barra = 1.05:1 (invisible).
+    backgroundColor: Colors.gold,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -1704,7 +1711,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   checkoutButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },

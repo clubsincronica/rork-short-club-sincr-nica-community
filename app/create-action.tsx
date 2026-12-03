@@ -1747,7 +1747,8 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   progressStepActive: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la página/panel no se distinguía.
+    backgroundColor: Colors.gold,
   },
   progressText: {
     fontSize: 14,
@@ -1786,8 +1787,10 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   typeCardSelected: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: la card de tipo seleccionada era `Colors.primary` (#16293a) sobre
+    // el fondo de la página = 1.18:1 => no se distinguía de las demás.
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   typeCardContent: {
     alignItems: 'center',
@@ -1807,7 +1810,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   typeCardTitleSelected: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   typeCardSubtitle: {
     fontSize: 14,
@@ -1815,7 +1818,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   typeCardSubtitleSelected: {
-    color: 'rgba(255,255,255,0.9)',
+    color: Colors.textOnGold,
   },
   formGroup: {
     marginBottom: 24,
@@ -1953,8 +1956,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   categoryChipSelected: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (chip seleccionado invisible).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   categoryEmoji: {
     fontSize: 16,
@@ -2057,8 +2061,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   navButtonPrimary: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: la barra de navegación es `Colors.background` (#0f1a24) y el
+    // botón era `Colors.primary` (#16293a) => 1.18:1, el botón "Siguiente"
+    // (el que crea el servicio/evento) era invisible.
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
     flexDirection: 'row',
     gap: 8,
   },
@@ -2076,7 +2083,7 @@ const styles = StyleSheet.create({
   navButtonPrimaryText: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.white,
+    color: Colors.textOnGold,
     textAlignVertical: 'center',
     textAlign: 'center',
     paddingVertical: 0,
@@ -2120,8 +2127,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dayChipSelected: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (día seleccionado invisible).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   dayLabel: {
     fontSize: 14,
@@ -2170,7 +2178,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.background,
     borderWidth: 2,
-    borderColor: Colors.primary,
+    // Borde discontínuo: `Colors.primary` sobre `Colors.background` = 1.18:1
+    // => el borde punteado del "Agregar horario" era invisible.
+    borderColor: Colors.gold,
     borderStyle: 'dashed',
     borderRadius: 8,
     paddingVertical: 16,
@@ -2258,7 +2268,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   modalConfirmButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo del modal = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
   },
   modalCancelText: {
     fontSize: 18,
@@ -2273,7 +2284,7 @@ const styles = StyleSheet.create({
   modalConfirmText: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.white,
+    color: Colors.textOnGold,
     letterSpacing: 0.5,
     textAlignVertical: 'center',
     textAlign: 'center',
@@ -2296,8 +2307,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.panel,
   },
   permissionButtonSelected: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` sobre `Colors.panel` = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   permissionText: {
     fontSize: 12,
@@ -2305,6 +2317,6 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   permissionTextSelected: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
 });

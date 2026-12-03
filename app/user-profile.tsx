@@ -466,7 +466,7 @@ export default function UserProfileScreen() {
               style={[styles.actionButton, styles.primaryButton]}
               onPress={handleMessage}
             >
-              <MessageCircle size={20} color={Colors.white} />
+              <MessageCircle size={20} color={Colors.textOnGold} />
               <Text style={styles.primaryButtonText}>Mensaje</Text>
             </TouchableScale>
 
@@ -482,7 +482,7 @@ export default function UserProfileScreen() {
               style={[styles.actionButton, styles.followButton, isFollowing && styles.followingButton]}
               onPress={handleFollow}
             >
-              <Heart size={20} color={isFollowing ? Colors.white : Colors.text} fill={isFollowing} />
+              <Heart size={20} color={isFollowing ? Colors.textOnGold : Colors.text} fill={isFollowing} />
               <Text style={[styles.followButtonText, isFollowing && styles.followingButtonText]}>
                 {isFollowing ? 'Siguiendo' : 'Seguir'}
               </Text>
@@ -497,7 +497,7 @@ export default function UserProfileScreen() {
               style={[styles.actionButton, styles.primaryButton]}
               onPress={() => setShowTicketWallet(true)}
             >
-              <QrCode size={20} color={Colors.white} />
+              <QrCode size={20} color={Colors.textOnGold} />
               <Text style={styles.primaryButtonText}>Mis Tickets</Text>
             </TouchableScale>
           </View>
@@ -669,13 +669,14 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   backToNearMeButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
   },
   backToNearMeText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -821,15 +822,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryButton: {
-    backgroundColor: Colors.primary,
+    // Gold: el fondo de la página es #0f1a24 y `Colors.primary` (#16293a)
+    // daba 1.18:1 => el botón "Mensaje" era invisible.
+    backgroundColor: Colors.gold,
   },
   primaryButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },
   secondaryButton: {
-    backgroundColor: Colors.panel,
+    // surfaceStrong: `Colors.panel` sobre la página = 1.18:1 (invisible).
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
     borderColor: Colors.surfaceBorder,
   },
@@ -839,12 +843,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   followButton: {
-    backgroundColor: Colors.panel,
+    // surfaceStrong: `Colors.panel` sobre la página = 1.18:1 (invisible).
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
     borderColor: Colors.surfaceBorder,
   },
   followingButton: {
-    backgroundColor: Colors.primary,
+    // Gold: estado activo visible sobre la página (antes primary = 1.18:1).
+    backgroundColor: Colors.gold,
   },
   followButtonText: {
     color: Colors.white,
@@ -852,7 +858,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   followingButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   section: {
     paddingHorizontal: 16,

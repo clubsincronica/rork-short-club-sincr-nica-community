@@ -312,7 +312,9 @@ const styles = StyleSheet.create({
     marginLeft: 16,
   },
   signupButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` (#16293a) sobre el fondo de la página (#0f1a24)
+    // daba 1.18:1 => el botón de registro era invisible.
+    backgroundColor: Colors.gold,
     borderRadius: 12,
     height: 56,
     justifyContent: 'center',
@@ -324,7 +326,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   signupButtonText: {
-    color: '#fff',
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },

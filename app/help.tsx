@@ -329,7 +329,7 @@ export default function HelpScreen() {
                   />
                 </View>
                 <TouchableScale style={styles.sendButton} onPress={handleSendMessage}>
-                  <Send size={20} color={Colors.white} />
+                  <Send size={20} color={Colors.textOnGold} />
                   <AccessibleText style={styles.sendButtonText}>Enviar Mensaje</AccessibleText>
                 </TouchableScale>
               </View>
@@ -415,7 +415,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   tabActive: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la barra = 1.05:1 (pestaña activa invisible).
+    backgroundColor: Colors.gold,
   },
   tabText: {
     fontSize: 14,
@@ -423,7 +424,7 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
   },
   tabTextActive: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   content: {
     flex: 1,
@@ -465,8 +466,10 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   categoryChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (chip
+    // activo invisible).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   categoryChipText: {
     fontSize: 14,
@@ -474,7 +477,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   categoryChipTextActive: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   faqContainer: {
     paddingHorizontal: 16,
@@ -615,7 +618,8 @@ const styles = StyleSheet.create({
   },
   sendButton: {
     flexDirection: 'row',
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la p�gina = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingVertical: 16,
     paddingHorizontal: 24,
     borderRadius: 12,
@@ -624,7 +628,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   sendButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },

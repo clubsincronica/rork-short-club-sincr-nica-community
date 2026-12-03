@@ -263,7 +263,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   loginButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` (#16293a) sobre el fondo de la página (#0f1a24)
+    // daba 1.18:1 => el botón de ingreso era invisible.
+    backgroundColor: Colors.gold,
     borderRadius: 12,
     height: 56,
     justifyContent: 'center',
@@ -274,7 +276,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   loginButtonText: {
-    color: '#fff',
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },

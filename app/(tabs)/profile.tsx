@@ -379,7 +379,7 @@ export default function ProfileScreen() {
                 style={styles.editAvatarButton}
                 onPress={() => setIsEditModalVisible(true)}
               >
-                <Camera size={16} color={Colors.white} />
+                <Camera size={16} color={Colors.textOnGold} />
               </TouchableOpacity>
             </View>
             
@@ -618,7 +618,7 @@ export default function ProfileScreen() {
             </ScrollView>
 
             <TouchableOpacity style={styles.saveButton} onPress={handleSaveProfile}>
-              <Save size={20} color={Colors.white} />
+              <Save size={20} color={Colors.textOnGold} />
               <Text style={styles.saveButtonText}>Guardar Cambios</Text>
             </TouchableOpacity>
           </View>
@@ -827,7 +827,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     left: 0,
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.gold,
     borderRadius: 16,
     width: 32,
     height: 32,
@@ -1051,7 +1051,8 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   primaryButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la p�gina = 1.18:1 (bot�n invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 48,
     paddingVertical: 18,
     borderRadius: 25,
@@ -1066,7 +1067,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.white,
+    color: Colors.textOnGold,
     textAlign: 'center',
   },
   secondaryButton: {
@@ -1152,7 +1153,9 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     flexDirection: 'row',
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la p�gina/modal = 1.18:1; el texto ya
+    // era `textOnGold` (tinta sobre tinta = 1:1 hasta este cambio).
+    backgroundColor: Colors.gold,
     margin: 20,
     marginTop: 0,
     padding: 16,
@@ -1162,7 +1165,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   saveButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },

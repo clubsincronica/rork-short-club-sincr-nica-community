@@ -180,7 +180,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   resultModalButtonPrimary: {
-    backgroundColor: Colors.primary,
+    // Gold: el modal es `Colors.panel` (#16293a) y el botón era el MISMO
+    // color => no se distinguía (1:1).
+    backgroundColor: Colors.gold,
   },
   resultModalButtonText: {
     fontSize: 16,
@@ -188,6 +190,6 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   resultModalButtonTextPrimary: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
 });

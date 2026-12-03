@@ -354,7 +354,7 @@ export default function ServicesScreen() {
           style={styles.primaryButton}
           onPress={() => router.push('/calendar')}
         >
-          <Calendar size={20} color={Colors.white} />
+          <Calendar size={20} color={Colors.textOnGold} />
           <Text style={styles.primaryButtonText}>Abrir Calendario Completo</Text>
         </TouchableOpacity>
 
@@ -646,11 +646,13 @@ export default function ServicesScreen() {
               {notification.type === 'payment' ? (
                 <DollarSign size={20} color={Colors.white} />
               ) : notification.type === 'warning' ? (
-                <Clock size={20} color={Colors.white} />
+                // Ámbar: blanco = 2.2:1 → tinta (6.5:1).
+                <Clock size={20} color={Colors.textOnGold} />
               ) : notification.type === 'success' ? (
                 <CheckCircle size={20} color={Colors.white} />
               ) : notification.type === 'error' ? (
-                <AlertCircle size={20} color={Colors.white} />
+                // Gold: blanco = 1.63:1 → tinta (8.9:1).
+                <AlertCircle size={20} color={Colors.textOnGold} />
               ) : (
                 <Calendar size={20} color={Colors.white} />
               )}
@@ -687,7 +689,7 @@ export default function ServicesScreen() {
                 onPress={() => router.push('/qr-scanner')}
                 testID="qr-scanner-button"
               >
-                <QrCode size={24} color={Colors.white} />
+                <QrCode size={24} color={Colors.textOnGold} />
               </TouchableOpacity>
               
               <View style={styles.statsContainer}>
@@ -733,7 +735,7 @@ export default function ServicesScreen() {
                 onPress={() => router.push('/qr-scanner')}
                 testID="qr-scanner-button"
               >
-                <QrCode size={24} color={Colors.white} />
+                <QrCode size={24} color={Colors.textOnGold} />
               </TouchableOpacity>
             </View>
           </View>
@@ -844,7 +846,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   activeTab: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la pestaña (vidrio) = ~1.05:1 (invisible).
+    backgroundColor: Colors.gold,
   },
   tabText: {
     fontSize: 14,
@@ -852,7 +855,7 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
   },
   activeTabText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   content: {
     flex: 1,
@@ -877,7 +880,8 @@ const styles = StyleSheet.create({
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
@@ -886,7 +890,7 @@ const styles = StyleSheet.create({
   addButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   serviceCard: {
     backgroundColor: Colors.surface,
@@ -987,7 +991,8 @@ const styles = StyleSheet.create({
   emptyButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 25,
@@ -996,7 +1001,7 @@ const styles = StyleSheet.create({
   emptyButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   bookingsSection: {
     paddingHorizontal: 16,
@@ -1168,7 +1173,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     borderRadius: 12,
     padding: 16,
     marginVertical: 16,
@@ -1177,7 +1183,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   markAllButton: {
     paddingHorizontal: 12,
@@ -1442,7 +1448,8 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   notificationIconBooking: {
-    backgroundColor: Colors.primary,
+    // El disco del ícono: `Colors.primary` sobre la card = 1.18:1 (invisible).
+    backgroundColor: Colors.primaryDark,
   },
   notificationIconPayment: {
     backgroundColor: Colors.success,
@@ -1543,7 +1550,8 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.primary,
+    // Gold: FAB `Colors.primary` sobre el fondo = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: Colors.primary,

@@ -421,7 +421,7 @@ export default function LodgingDetailScreen() {
             style={styles.bookButton}
             onPress={handleBooking}
           >
-            <Calendar size={20} color={Colors.white} />
+            <Calendar size={20} color={Colors.textOnGold} />
             <Text style={styles.bookButtonText}>Reservar</Text>
           </TouchableScale>
         </View>
@@ -903,11 +903,12 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     gap: 8,
   },
   bookButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -989,13 +990,14 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 14,
     borderRadius: 8,
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el modal (panel) = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     alignItems: 'center',
   },
   modalSaveText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   guestsContainer: {
     flexDirection: 'row',
@@ -1008,7 +1010,10 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: Colors.primary,
+    // surfaceStrong: control secundario visible sobre el modal (panel).
+    backgroundColor: Colors.surfaceStrong,
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },

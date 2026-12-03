@@ -307,7 +307,7 @@ export default function AddEventScreen() {
             currentStep === step && styles.stepCircleCurrent,
           ]}>
             {currentStep > step ? (
-              <Check size={16} color={Colors.white} />
+              <Check size={16} color={Colors.textOnGold} />
             ) : (
               <Text style={[
                 styles.stepNumber,
@@ -819,7 +819,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   stepCircleActive: {
-    backgroundColor: Colors.primary,
+    // Indicador de paso: `Colors.primary` sobre el fondo = 1.18:1.
+    backgroundColor: Colors.gold,
   },
   stepCircleCurrent: {
     backgroundColor: Colors.surfaceStrong,
@@ -830,7 +831,7 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
   },
   stepNumberActive: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   stepLine: {
     width: 40,
@@ -839,7 +840,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
   },
   stepLineActive: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.gold,
   },
   content: {
     flex: 1,
@@ -980,8 +981,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   categoryChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (categoría elegida invisible).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   categoryEmoji: {
     fontSize: 16,
@@ -993,7 +995,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   categoryChipTextActive: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontWeight: '600',
   },
   timeScroll: {
@@ -1009,8 +1011,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   timeChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (hora elegida invisible).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   timeChipText: {
     fontSize: 14,
@@ -1018,7 +1021,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   timeChipTextActive: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontWeight: '600',
   },
   durationContainer: {
@@ -1036,8 +1039,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   durationChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (duración elegida invisible).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   durationChipText: {
     fontSize: 14,
@@ -1045,7 +1049,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   durationChipTextActive: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontWeight: '600',
   },
   participantsContainer: {
@@ -1058,14 +1062,15 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.primary,
+    // Botón +/−: `Colors.primary` sobre la card = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     justifyContent: 'center',
     alignItems: 'center',
   },
   participantsButtonText: {
     fontSize: 20,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   participantsValue: {
     fontSize: 24,
@@ -1191,7 +1196,9 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     flex: 1,
-    backgroundColor: Colors.primary,
+    // Gold: la barra era `Colors.surface` (vidrio) sobre el fondo night sky y
+    // el botón `Colors.primary` (#16293a) => 1.05:1, invisible.
+    backgroundColor: Colors.gold,
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -1202,7 +1209,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   secondaryButton: {
     flex: 1,

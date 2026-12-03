@@ -424,12 +424,13 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   primaryBtn: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 14,
   },
-  primaryBtnText: { color: Colors.white, fontWeight: '700', fontSize: 16 },
+  primaryBtnText: { color: Colors.textOnGold, fontWeight: '700', fontSize: 16 },
   quickLinks: { paddingHorizontal: 16, marginTop: 24 },
   quickLink: {
     flexDirection: 'row',
@@ -532,8 +533,9 @@ const cardStyles = StyleSheet.create({
     flex: 1.5,
     paddingVertical: 9,
     borderRadius: 10,
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la card = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     alignItems: 'center',
   },
-  actionBtnPrimaryText: { fontSize: 13, fontWeight: '700', color: Colors.white },
+  actionBtnPrimaryText: { fontSize: 13, fontWeight: '700', color: Colors.textOnGold },
 });

@@ -383,7 +383,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceBorder,
   },
   progressDotActive: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la página no se distinguía.
+    backgroundColor: Colors.gold,
   },
   content: {
     flex: 1,
@@ -434,14 +435,15 @@ const styles = StyleSheet.create({
   primaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingVertical: 16,
     paddingHorizontal: 32,
     borderRadius: 12,
     gap: 10,
   },
   primaryButtonText: {
-    color: '#fff',
+    color: Colors.textOnGold,
     fontSize: 18,
     fontWeight: '600',
   },
@@ -540,16 +542,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.gold,
     paddingVertical: 16,
     borderRadius: 12,
     gap: 8,
   },
   continueButtonDisabled: {
-    backgroundColor: Colors.surfaceBorder,
+    // Sin cambiar el fondo: se apaga el botón entero (opacidad). Con un
+    // fondo claro la tinta `textOnGold` dejaría de leerse.
+    opacity: 0.5,
   },
   continueButtonText: {
-    color: '#fff',
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },

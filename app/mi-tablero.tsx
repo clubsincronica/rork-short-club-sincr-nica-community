@@ -682,12 +682,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 16,
-    backgroundColor: Colors.background,
+    // surfaceStrong: `Colors.background` sobre el headerCard (panel) era
+    // 1.18:1 y el borde `border+40` casi no se veía.
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
-    borderColor: Colors.border + '40',
+    borderColor: Colors.surfaceBorder,
   },
   editModeButtonActive: {
-    backgroundColor: Colors.panel,
+    // Estado activo = gold (antes `panel` = mismo color que el headerCard).
+    backgroundColor: Colors.gold,
     borderWidth: 1,
     borderColor: Colors.goldDark + '60',
   },
@@ -698,7 +701,7 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   editModeTextActive: {
-    color: Colors.text,
+    color: Colors.textOnGold,
     fontWeight: '700',
   },
   infoSection: {
@@ -1015,7 +1018,8 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   primaryButton: {
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 12,
@@ -1023,7 +1027,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
     textAlign: 'center',
   },
   // New header styles for better visual hierarchy

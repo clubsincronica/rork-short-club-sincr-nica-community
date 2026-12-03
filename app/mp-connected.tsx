@@ -84,13 +84,14 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 18,
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
     paddingHorizontal: 26,
     paddingVertical: 13,
     borderRadius: 12,
   },
   buttonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontWeight: '700',
     fontSize: 15,
   },

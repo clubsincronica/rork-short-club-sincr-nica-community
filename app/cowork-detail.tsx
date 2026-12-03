@@ -918,10 +918,10 @@ function CoWorkDetailInner() {
               disabled={!!paymentBusy}
             >
               {paymentBusy === 'stripe' ? (
-                <ActivityIndicator color={Colors.text} />
+                <ActivityIndicator color={Colors.textOnGold} />
               ) : (
                 <>
-                  <CreditCard size={20} color={Colors.text} />
+                  <CreditCard size={20} color={Colors.textOnGold} />
                   <Text style={styles.payStripeText}>Pagar con Stripe</Text>
                 </>
               )}
@@ -1167,7 +1167,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#009EE3', borderRadius: 14, paddingVertical: 15, marginBottom: 12,
   },
   payBtnBusy: { opacity: 0.7 },
-  payStripeText: { fontSize: 15, fontWeight: '800', color: Colors.text },
+  payStripeText: { fontSize: 15, fontWeight: '800', color: Colors.textOnGold },
   payMpLogo: {
     width: 20, height: 20, borderRadius: 10, backgroundColor: Colors.panel,
     textAlign: 'center', lineHeight: 20, fontSize: 10, fontWeight: '800', color: '#009EE3', overflow: 'hidden',

@@ -374,14 +374,15 @@ export default function EventDetailScreen() {
         </Text>
         <TouchableOpacity
           style={{
-            backgroundColor: Colors.primary,
+            // Gold: `Colors.primary` sobre la página = 1.18:1 (invisible).
+            backgroundColor: Colors.gold,
             paddingHorizontal: 22,
             paddingVertical: 12,
             borderRadius: 10,
           }}
           onPress={() => router.back()}
         >
-          <Text style={{ color: Colors.white, fontWeight: '600' }}>Volver</Text>
+          <Text style={{ color: Colors.textOnGold, fontWeight: '600' }}>Volver</Text>
         </TouchableOpacity>
       </View>
     );
@@ -664,17 +665,20 @@ export default function EventDetailScreen() {
           disabled={isPaying}
         >
           {isPaying ? (
-            <ActivityIndicator size="small" color={Colors.white} />
+            <ActivityIndicator size="small" color={Colors.textOnGold} />
           ) : (
             <User size={20} color={
-              isRegistered || reservationStatus === 'approved'
+              isRegistered && reservationStatus !== 'approved'
                 ? Colors.white
                 : Colors.textOnGold
             } />
           )}
           <Text style={[
             styles.rsvpButtonText,
-            (isRegistered || reservationStatus === 'approved') && styles.rsvpButtonTextOnColor,
+            // Cancelar = fondo error (rojo): texto claro.
+            isRegistered && reservationStatus !== 'approved' && styles.rsvpButtonTextOnColor,
+            // Pagar = fondo coral: tinta (blanco sobre coral = 1.82:1).
+            reservationStatus === 'approved' && styles.rsvpButtonTextOnInk,
           ]}>
             {isPaying
               ? 'Abriendo MercadoPago...'
@@ -1050,9 +1054,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.panel,
-    // El borde iba en `Colors.primary`, que es el mismo color que el fondo
-    // del botón (`Colors.panel`): borde invisible.
+    // Vidrio: el fondo era `Colors.panel`, el MISMO color que la barra de
+    // acciones => el botón no se distinguía (1:1).
+    backgroundColor: Colors.surfaceStrong,
     borderWidth: 1,
     borderColor: Colors.surfaceBorder,
     gap: 8,
@@ -1106,9 +1110,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   rsvpButtonTextOnColor: {
-    // Estados con fondo de color (cancelar = error, pagar = coral): texto
-    // claro.
+    // Estado cancelar = fondo error (rojo): texto claro (6.6:1).
     color: Colors.white,
+  },
+  rsvpButtonTextOnInk: {
+    // Estado pagar = fondo coral (`accent`): tinta (blanco sobre coral
+    // = 1.82:1, ilegible; tinta = 8:1).
+    color: Colors.textOnGold,
   },
   bottomPadding: {
     height: 40,

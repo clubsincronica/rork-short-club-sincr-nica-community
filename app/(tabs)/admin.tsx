@@ -142,9 +142,9 @@ export default function AdminScreen() {
         >
             {/* Filter UI */}
             <View style={styles.filterBar}>
-                <TouchableOpacity onPress={() => setFilter('all')} style={[styles.filterButton, filter === 'all' && styles.filterActive]}><Text style={styles.filterText}>Todos</Text></TouchableOpacity>
-                <TouchableOpacity onPress={() => setFilter('active')} style={[styles.filterButton, filter === 'active' && styles.filterActive]}><Text style={styles.filterText}>Activos</Text></TouchableOpacity>
-                <TouchableOpacity onPress={() => setFilter('blocked')} style={[styles.filterButton, filter === 'blocked' && styles.filterActive]}><Text style={styles.filterText}>Bloqueados</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => setFilter('all')} style={[styles.filterButton, filter === 'all' && styles.filterActive]}><Text style={[styles.filterText, filter === 'all' && styles.filterTextActive]}>Todos</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => setFilter('active')} style={[styles.filterButton, filter === 'active' && styles.filterActive]}><Text style={[styles.filterText, filter === 'active' && styles.filterTextActive]}>Activos</Text></TouchableOpacity>
+                <TouchableOpacity onPress={() => setFilter('blocked')} style={[styles.filterButton, filter === 'blocked' && styles.filterActive]}><Text style={[styles.filterText, filter === 'blocked' && styles.filterTextActive]}>Bloqueados</Text></TouchableOpacity>
             </View>
             <View style={styles.header}>
                 <Shield size={28} color={Colors.gold} />
@@ -155,10 +155,10 @@ export default function AdminScreen() {
                 <>
                     {/* Stats Cards */}
                     <View style={styles.statsGrid}>
-                        <View style={[styles.statCard, { backgroundColor: Colors.primary }]}>
-                            <Users size={24} color="white" />
-                            <Text style={styles.statValue}>{stats.users?.total || 0}</Text>
-                            <Text style={styles.statLabel}>Usuarios</Text>
+                        <View style={[styles.statCard, { backgroundColor: Colors.gold }]}>
+                            <Users size={24} color={Colors.textOnGold} />
+                            <Text style={[styles.statValue, styles.statValueOnLight]}>{stats.users?.total || 0}</Text>
+                            <Text style={[styles.statLabel, styles.statLabelOnLight]}>Usuarios</Text>
                         </View>
 
                         <View style={[styles.statCard, { backgroundColor: Colors.accent }]}>
@@ -456,13 +456,14 @@ const styles = StyleSheet.create({
         color: Colors.text,
     },
     saveSettingButton: {
-        backgroundColor: Colors.primary,
+        // Gold: `Colors.primary` sobre el fondo de la página = 1.18:1.
+        backgroundColor: Colors.gold,
         paddingHorizontal: 16,
         paddingVertical: 10,
         borderRadius: 8,
     },
     saveSettingText: {
-        color: 'white',
+        color: Colors.textOnGold,
         fontWeight: '600',
         fontSize: 14,
     },
@@ -499,13 +500,13 @@ const styles = StyleSheet.create({
     },
     retryButton: {
         marginTop: 20,
-        backgroundColor: Colors.primary,
+        backgroundColor: Colors.gold,
         paddingHorizontal: 24,
         paddingVertical: 12,
         borderRadius: 8,
     },
     retryButtonText: {
-        color: 'white',
+        color: Colors.textOnGold,
         fontWeight: '600',
     },
     filterBar: {
@@ -521,21 +522,26 @@ const styles = StyleSheet.create({
         marginHorizontal: 4,
     },
     filterActive: {
-        backgroundColor: Colors.primary,
+        // Gold: el chip activo con `Colors.primary` no se distinguía (1.18:1).
+        backgroundColor: Colors.gold,
     },
     filterText: {
         color: Colors.text,
         fontWeight: '600',
     },
+    // Tinta sobre el chip activo gold (el texto claro quedaba en 1.7:1).
+    filterTextActive: {
+        color: Colors.textOnGold,
+    },
     unblockButton: {
         marginTop: 8,
-        backgroundColor: Colors.primary,
+        backgroundColor: Colors.gold,
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 6,
     },
     unblockButtonText: {
-        color: 'white',
+        color: Colors.textOnGold,
         fontWeight: '600',
         fontSize: 12,
     },

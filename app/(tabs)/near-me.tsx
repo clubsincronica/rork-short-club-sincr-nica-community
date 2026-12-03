@@ -452,8 +452,10 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   chipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
+    // Gold: `Colors.primary` (#16293a) sobre el fondo de la página = 1.18:1
+    // => el chip activo no se distinguía (ni del fondo ni del chip inactivo).
+    backgroundColor: Colors.gold,
+    borderColor: Colors.gold,
   },
   chipText: {
     fontSize: 13,
@@ -461,7 +463,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   chipTextActive: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   list: {
     flex: 1,
@@ -575,10 +577,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` sobre la página = 1.18:1 (invisible).
+    backgroundColor: Colors.gold,
   },
   retryButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontWeight: '600',
     fontSize: 14,
   },
