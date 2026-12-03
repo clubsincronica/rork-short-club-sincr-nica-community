@@ -36,9 +36,13 @@ import { EventOrganizerDashboard } from '@/components/EventOrganizerDashboard';
 export default function MiTableroScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { currentUser, addPriorityItem, updatePriorityItem, removePriorityItem } = useUser();
-  const { events, addEvent, updateEvent, deleteEvent } = useCalendar();
-  const { services, updateService, deleteService } = useServices();
+  // DNR: `useUser()` NO expone `addPriorityItem`/`updatePriorityItem`/
+  // `removePriorityItem` (el `priorityBoard` local ya no existe: el tablero
+  // se arma desde la API). Llamar esas funciones reventaba con
+  // "X is not a function" DESPUÉS de que el DELETE ya se había hecho.
+  const { currentUser } = useUser();
+  const { events, addEvent, updateEvent, deleteEvent, refreshEvents: refetchEvents } = useCalendar();
+  const { services, updateService, deleteService, refetch: refetchServices } = useServices();
   const { products, getUserProducts, updateProduct, deleteProduct } = useProducts();
   const { lodgings, fetchLodgings, updateLodging, deleteLodging } = useLodging();
 
@@ -50,9 +54,8 @@ export default function MiTableroScreen() {
   const [showOrganizerDashboard, setShowOrganizerDashboard] = useState(false);
 
   // Pull-to-refresh handler
-  const { refetch: refetchEvents } = useCalendar();
-  const { refetch: refetchServices } = useServices();
-
+  // (`refetchEvents`/`refetchServices` ya vienen de los hooks de arriba:
+  //  `useCalendar` expone `refreshEvents`, no `refetch`.)
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
@@ -69,18 +72,10 @@ export default function MiTableroScreen() {
     }
   }, [fetchLodgings, refetchEvents, refetchServices]);
 
-  // One-time cleanup: Remove event-type items from priority board since events are now managed by calendar
-  useEffect(() => {
-    if (currentUser?.priorityBoard?.length) {
-      const eventItems = currentUser.priorityBoard.filter(item => item.type === 'event');
-      if (eventItems.length > 0) {
-        console.log('🧹 Mi Tablero: Cleaning up', eventItems.length, 'event items from old priority board');
-        eventItems.forEach(eventItem => {
-          removePriorityItem(eventItem.id);
-        });
-      }
-    }
-  }, [currentUser?.id]); // Only run when user changes
+  // Nota: la limpieza de "event items" del priorityBoard local se eliminó
+  // porque ese tablero local ya no existe (`User.priorityBoard` no está en el
+  // tipo y `removePriorityItem` no está en `useUser()`). Los eventos del
+  // tablero se leen de la API y se gestionan desde `Mi Calendario`.
 
   // Fetch lodgings on mount
   useEffect(() => {
@@ -225,13 +220,13 @@ export default function MiTableroScreen() {
     console.log('Mi Tablero: Editing priority item:', item.id, item.title);
     console.log('Mi Tablero: Item type:', item.type);
 
-    // Navigate to create-action screen with edit parameters
-
-    // Navigate to create-action screen with edit parameters
+    // Navega al flow unificado de creación/edición. El id va como STRING:
+    // para servicios y productos la API lo devuelve como número, y
+    // `create-action` lo busca con `String(id)` para no perderlo (DNR 3).
     router.push({
       pathname: '/create-action',
       params: {
-        itemId: item.id,
+        itemId: String(item.id),
         itemType: item.type
       }
     });
@@ -252,9 +247,8 @@ export default function MiTableroScreen() {
     const borrar = async () => {
       try {
         // Los elementos del tablero provienen de la API (servicios, productos,
-        // eventos, alojamientos). `removePriorityItem` sólo toca el
-        // `priorityBoard` local del usuario, así que sin esta parte el
-        // elemento seguía apareciendo después de "borrarlo".
+        // eventos, alojamientos). No hay un tablero local que limpiar: cada
+        // store ya invalida/refresca su lista tras el DELETE.
         if (tipo === 'service') {
           await deleteService(rawId);
         } else if (tipo === 'product') {
@@ -265,12 +259,13 @@ export default function MiTableroScreen() {
           await deleteEvent(rawId);
         }
 
-        // Y si estaba además en el priorityBoard local, sacarlo de ahí.
-        removePriorityItem(itemId);
-
-        refetchServices();
-        refetchEvents();
-        fetchLodgings();
+        // Refresco explícito de las listas que alimentan el tablero.
+        // `useServices` expone `refetch`; `useCalendar` expone `refreshEvents`.
+        await Promise.all([
+          refetchServices(),
+          refetchEvents(),
+          fetchLodgings(),
+        ]);
 
         Alert.alert('Éxito', `"${nombre}" se eliminó de tu tablero.`);
       } catch (error: any) {
@@ -295,10 +290,14 @@ export default function MiTableroScreen() {
   const handleSavePriorityItem = async (itemData: any) => {
     try {
       if (editingPriorityItem) {
+        // El id viene de la API (número) aunque el tipo diga `string`:
+        // comparar o llamar `.startsWith` sobre él reventaba.
+        const editingId = String(editingPriorityItem.id);
+
         // Check if this is an event that needs to be updated in calendar
-        if (editingPriorityItem.id.startsWith('event-')) {
+        if (editingId.startsWith('event-')) {
           // Extract the actual event ID
-          const eventId = editingPriorityItem.id.replace('event-', '');
+          const eventId = editingId.replace('event-', '');
 
           // Update the calendar event
           await updateEvent(eventId, {
@@ -314,7 +313,7 @@ export default function MiTableroScreen() {
         // Check if this is a service that needs to be updated in services store
         else if (editingPriorityItem.type === 'service') {
           // For services, use the direct ID (no prefix needed)
-          const serviceId = editingPriorityItem.id;
+          const serviceId = editingId;
 
           console.log('Mi Tablero: Attempting to update service:', serviceId, 'with data:', itemData);
 
@@ -338,7 +337,7 @@ export default function MiTableroScreen() {
         // Check if this is a product that needs to be updated in products store
         else if (editingPriorityItem.type === 'product') {
           // For products, use the direct ID (no prefix needed)
-          const productId = editingPriorityItem.id;
+          const productId = editingId;
 
           console.log('Mi Tablero: Attempting to update product:', productId, 'with data:', itemData);
 
@@ -352,17 +351,12 @@ export default function MiTableroScreen() {
           console.log('Mi Tablero: Successfully updated product:', productId);
         }
 
-        // Update existing item in priority store
-        updatePriorityItem({
-          id: editingPriorityItem.id,
-          updates: itemData
-        });
+        // El tablero se arma desde la API: cada store ya invalida/refresca su
+        // lista tras el PUT, así que no hay un "priority store" que actualizar.
         Alert.alert('Éxito', 'Elemento actualizado en tu tablero');
       } else {
-        // Add new item to priority board
-        addPriorityItem(itemData);
-
-        // If it's an event, also add it to the calendar
+        // Add new item: se crea en la API (el tablero no guarda items locales).
+        // Si es un evento, también se agenda en el calendario.
         if (itemData.type === 'event' && itemData.eventDate && currentUser) {
           // Map category to calendar categories
           const categoryMap: { [key: string]: string } = {
