@@ -276,13 +276,21 @@ export default function CreateActionScreen() {
 
       let existingItem: any = null;
 
+      // DNR: comparar SIEMPRE como string. El id de la API llega como NÚMERO
+      // y el de la ruta (query param) como string -> con `===` nunca encontraba
+      // el servicio/producto y el formulario de edición se abría VACÍO.
+      const matches = (candidateId: any, wanted: string) =>
+        String(candidateId ?? '') === String(wanted ?? '');
+
       // Find the item based on type
       if (editItemType === 'event') {
-        existingItem = events.find((e: any) => e.id === cleanId || e.id === editItemId);
+        existingItem = events.find((e: any) => matches(e.id, cleanId) || matches(e.id, editItemId));
       } else if (editItemType === 'service') {
-        existingItem = services.find((s: any) => s.id === cleanId || s.id === editItemId);
+        existingItem = services.find((s: any) => matches(s.id, cleanId) || matches(s.id, editItemId));
       } else if (editItemType === 'product') {
-        existingItem = products.find((p: any) => p.id === cleanId || p.id === editItemId);
+        existingItem = products.find((p: any) => matches(p.id, cleanId) || matches(p.id, editItemId));
+      } else if (editItemType === 'lodging') {
+        existingItem = (lodgings as any[])?.find((l: any) => matches(l.id, cleanId) || matches(l.id, editItemId));
       }
 
       if (existingItem) {
@@ -331,7 +339,7 @@ export default function CreateActionScreen() {
         console.warn('CreateAction: Item not found in store');
       }
     }
-  }, [isEditMode, editItemId, editItemType, events, services, products]);
+  }, [isEditMode, editItemId, editItemType, events, services, products, lodgings]);
 
   const nextStep = () => {
     if (validateCurrentStep()) {

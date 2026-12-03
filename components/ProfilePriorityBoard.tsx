@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Trash2 } from 'lucide-react-native';
 import { FloatingCard } from './FloatingCard';
 import { Colors } from '@/constants/colors';
 import { ProfilePriorityItem } from '@/types/user';
@@ -10,7 +11,7 @@ interface ProfilePriorityBoardProps {
   isEditing?: boolean;
   isOwnProfile?: boolean;
   onEditItem?: (item: ProfilePriorityItem) => void;
-  onDeleteItem?: (itemId: string) => void;
+  onDeleteItem?: (item: ProfilePriorityItem) => void;
   onItemPress?: (item: ProfilePriorityItem) => void;
   onAddItem?: () => void;
 }
@@ -100,6 +101,24 @@ export function ProfilePriorityBoard({
                 {isEditing && isOwnProfile && (
                   <Text style={styles.editHint}>✏️ Toca para editar</Text>
                 )}
+                {isEditing && isOwnProfile && onDeleteItem && (
+                  <TouchableOpacity
+                    style={styles.deleteButton}
+                    onPress={(e: any) => {
+                      // El botón vive DENTRO de la card clickeable: sin cortar
+                      // la propagación, en web el click también disparaba la
+                      // navegación a editar.
+                      e?.stopPropagation?.();
+                      onDeleteItem(item);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Eliminar ${safeTitle}`}
+                    testID={`delete-item-${safeType}-${item.id}`}
+                  >
+                    <Trash2 size={16} color={Colors.danger} />
+                    <Text style={styles.deleteButtonText}>Eliminar</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </TouchableOpacity>
           );
@@ -182,5 +201,25 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontStyle: 'italic',
     textAlign: 'center'
+  },
+  // Botón de borrar por card (solo en modo editar). Fondo `panel` + borde
+  // `surfaceBorder` para que NO se funda con el fondo de la card (`surface`).
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
+    backgroundColor: Colors.panel,
+  },
+  deleteButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.danger,
   },
 });

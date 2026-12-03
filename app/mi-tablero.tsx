@@ -37,10 +37,10 @@ export default function MiTableroScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { currentUser, addPriorityItem, updatePriorityItem, removePriorityItem } = useUser();
-  const { events, addEvent, updateEvent } = useCalendar();
-  const { services, updateService } = useServices();
-  const { products, getUserProducts, updateProduct } = useProducts();
-  const { lodgings, fetchLodgings, updateLodging } = useLodging();
+  const { events, addEvent, updateEvent, deleteEvent } = useCalendar();
+  const { services, updateService, deleteService } = useServices();
+  const { products, getUserProducts, updateProduct, deleteProduct } = useProducts();
+  const { lodgings, fetchLodgings, updateLodging, deleteLodging } = useLodging();
 
   const [isEditMode, setIsEditMode] = useState(false);
   const [isPriorityItemModalVisible, setIsPriorityItemModalVisible] = useState(false);
@@ -237,20 +237,53 @@ export default function MiTableroScreen() {
     });
   };
 
-  const handleDeletePriorityItem = (itemId: string) => {
+  const handleDeletePriorityItem = async (item: ProfilePriorityItem) => {
+    const itemId = item.id;
+    const rawId = itemId.startsWith('event-') ? itemId.replace('event-', '') : itemId;
+    // `ProfilePriorityItem['type']` no declara 'lodging' (aunque en runtime el
+    // tablero sí arma offerings de tipo alojamiento) -> comparar como string.
+    const tipo = String(item.type);
+    const nombre = item.title;
+
+    const borrar = async () => {
+      try {
+        // Los elementos del tablero provienen de la API (servicios, productos,
+        // eventos, alojamientos). `removePriorityItem` sólo toca el
+        // `priorityBoard` local del usuario, así que sin esta parte el
+        // elemento seguía apareciendo después de "borrarlo".
+        if (tipo === 'service') {
+          await deleteService(String(rawId));
+        } else if (tipo === 'product') {
+          await deleteProduct(String(rawId));
+        } else if (tipo === 'lodging') {
+          await deleteLodging(String(rawId));
+        } else if (tipo === 'event') {
+          await deleteEvent(String(rawId));
+        }
+
+        // Y si estaba además en el priorityBoard local, sacarlo de ahí.
+        removePriorityItem(itemId);
+
+        refetchServices();
+        refetchEvents();
+        fetchLodgings();
+
+        Alert.alert('Éxito', `"${nombre}" se eliminó de tu tablero.`);
+      } catch (error: any) {
+        console.error('Mi Tablero: Error al eliminar', tipo, rawId, error);
+        Alert.alert(
+          'No se pudo eliminar',
+          error?.message || 'Intentá de nuevo en un momento.'
+        );
+      }
+    };
+
     Alert.alert(
       'Eliminar Elemento',
-      '¿Estás seguro de que deseas eliminar este elemento de tu tablero?',
+      `¿Estás seguro de que querés eliminar "${nombre}"? Esta acción no se puede deshacer.`,
       [
         { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: () => {
-            removePriorityItem(itemId);
-            Alert.alert('Éxito', 'Elemento eliminado de tu tablero');
-          },
-        },
+        { text: 'Eliminar', style: 'destructive', onPress: () => { void borrar(); } },
       ]
     );
   };
