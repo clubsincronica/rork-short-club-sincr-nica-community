@@ -458,7 +458,7 @@ export default function EventDetailScreen() {
         {/* Date and Time */}
         <View style={styles.dateTimeSection}>
           <View style={styles.dateTimeItem}>
-            <Calendar size={20} color={Colors.primary} />
+            <Calendar size={20} color={Colors.text} />
             <View style={styles.dateTimeInfo}>
               <Text style={styles.dateText}>{formatDate(event.date)}</Text>
               <Text style={styles.timeText}>{event.time} - {event.endTime}</Text>
@@ -466,7 +466,7 @@ export default function EventDetailScreen() {
           </View>
 
           <View style={styles.dateTimeItem}>
-            <Clock size={20} color={Colors.primary} />
+            <Clock size={20} color={Colors.text} />
             <Text style={styles.durationText}>{event.duration} minutos</Text>
           </View>
         </View>
@@ -476,7 +476,7 @@ export default function EventDetailScreen() {
           style={styles.locationSection}
           onPress={handleViewLocation}
         >
-          <MapPin size={20} color={Colors.primary} />
+          <MapPin size={20} color={Colors.text} />
           <View style={styles.locationTextWrap}>
             <Text style={styles.locationText}>{event.location}</Text>
             {(event as any).meetingPoint ? (
@@ -615,7 +615,7 @@ export default function EventDetailScreen() {
           <Text style={styles.sectionTitle}>¿Qué incluye?</Text>
           {event.includes.map((item: string, index: number) => (
             <View key={index} style={styles.includeItem}>
-              <CheckCircle size={16} color={Colors.success} />
+              <CheckCircle size={16} color={Colors.successText} />
               <Text style={styles.includeText}>{item}</Text>
             </View>
           ))}
@@ -626,7 +626,7 @@ export default function EventDetailScreen() {
           <Text style={styles.sectionTitle}>Requisitos</Text>
           {event.requirements.map((requirement: string, index: number) => (
             <View key={index} style={styles.requirementItem}>
-              <CheckCircle size={16} color={Colors.primary} />
+              <CheckCircle size={16} color={Colors.text} />
               <Text style={styles.requirementText}>{requirement}</Text>
             </View>
           ))}
@@ -650,7 +650,7 @@ export default function EventDetailScreen() {
           style={styles.contactButton}
           onPress={handleContactOrganizer}
         >
-          <MessageCircle size={20} color={Colors.primary} />
+          <MessageCircle size={20} color={Colors.text} />
           <Text style={styles.contactButtonText}>Contactar</Text>
         </TouchableScale>
 
@@ -666,9 +666,16 @@ export default function EventDetailScreen() {
           {isPaying ? (
             <ActivityIndicator size="small" color={Colors.white} />
           ) : (
-            <User size={20} color={Colors.white} />
+            <User size={20} color={
+              isRegistered || reservationStatus === 'approved'
+                ? Colors.white
+                : Colors.textOnGold
+            } />
           )}
-          <Text style={styles.rsvpButtonText}>
+          <Text style={[
+            styles.rsvpButtonText,
+            (isRegistered || reservationStatus === 'approved') && styles.rsvpButtonTextOnColor,
+          ]}>
             {isPaying
               ? 'Abriendo MercadoPago...'
               : reservationStatus === 'approved'
@@ -1044,12 +1051,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 12,
     backgroundColor: Colors.panel,
+    // El borde iba en `Colors.primary`, que es el mismo color que el fondo
+    // del botón (`Colors.panel`): borde invisible.
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: Colors.surfaceBorder,
     gap: 8,
   },
   contactButtonText: {
-    color: Colors.white,
+    color: Colors.text,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -1061,7 +1070,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.primary,
+    // Gold: el fondo de la barra es `Colors.panel` y el botón era
+    // `Colors.primary` (mismo color) => el botón principal no se veía.
+    backgroundColor: Colors.gold,
     gap: 8,
   },
   cancelButton: {
@@ -1089,9 +1100,15 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   rsvpButtonText: {
-    color: Colors.white,
+    // Tinta sobre el botón gold (estado por defecto).
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
+  },
+  rsvpButtonTextOnColor: {
+    // Estados con fondo de color (cancelar = error, pagar = coral): texto
+    // claro.
+    color: Colors.white,
   },
   bottomPadding: {
     height: 40,

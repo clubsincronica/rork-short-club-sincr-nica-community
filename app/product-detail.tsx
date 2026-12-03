@@ -326,19 +326,19 @@ export default function ProductDetailScreen() {
         {/* Shipping Info */}
         <View style={styles.shippingSection}>
           <View style={styles.shippingItem}>
-            <Truck size={18} color={Colors.primary} />
+            <Truck size={18} color={Colors.text} />
             <Text style={styles.shippingText}>
               {product.shippingInfo || 'Envío disponible • Consultar plazos'}
             </Text>
           </View>
 
           <View style={styles.shippingItem}>
-            <Shield size={18} color={Colors.primary} />
+            <Shield size={18} color={Colors.text} />
             <Text style={styles.shippingText}>Compra protegida</Text>
           </View>
 
           <View style={styles.shippingItem}>
-            <CreditCard size={18} color={Colors.primary} />
+            <CreditCard size={18} color={Colors.text} />
             <Text style={styles.shippingText}>Pago seguro</Text>
           </View>
         </View>
@@ -355,7 +355,7 @@ export default function ProductDetailScreen() {
             <Text style={styles.sectionTitle}>Características</Text>
             {(typeof product.features === 'string' ? product.features.split(',') : product.features).map((feature: string, index: number) => (
               <View key={`feat-${index}`} style={styles.featureItem}>
-                <CheckCircle size={16} color={Colors.success} />
+                <CheckCircle size={16} color={Colors.successText} />
                 <Text style={styles.featureText}>{feature.trim()}</Text>
               </View>
             ))}
@@ -386,7 +386,7 @@ export default function ProductDetailScreen() {
           style={styles.addToCartButton}
           onPress={handleAddToCart}
         >
-          <ShoppingCart size={20} color={Colors.primary} />
+          <ShoppingCart size={20} color={Colors.text} />
           <Text style={styles.addToCartText}>Agregar</Text>
         </TouchableScale>
 
@@ -678,8 +678,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 12,
     backgroundColor: Colors.panel,
+    // El borde iba en `Colors.primary`, que es el mismo color que el fondo
+    // del botón (`Colors.panel`): borde invisible.
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: Colors.surfaceBorder,
     gap: 8,
   },
   addToCartText: {
@@ -695,10 +697,12 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.primary,
+    // Gold: el fondo de la barra es `Colors.panel` y el botón era
+    // `Colors.primary` (mismo color) => no se distinguía.
+    backgroundColor: Colors.gold,
   },
   buyNowText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },

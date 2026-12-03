@@ -305,12 +305,12 @@ export default function ServiceDetailScreen() {
           {/* Service Details */}
           <View style={styles.detailsSection}>
             <View style={styles.detailItem}>
-              <Clock size={18} color={Colors.primary} />
+              <Clock size={18} color={Colors.text} />
               <Text style={styles.detailText}>Duración: {service.duration ? `${service.duration} min` : '1-2 horas'}</Text>
             </View>
 
             <View style={styles.detailItem}>
-              <MapPin size={18} color={Colors.primary} />
+              <MapPin size={18} color={Colors.text} />
               <Text style={styles.detailText}>
                 {service.location || params.serviceLocation || 'Madrid, España'}
               </Text>
@@ -320,7 +320,7 @@ export default function ServiceDetailScreen() {
             </View>
 
             <View style={styles.detailItem}>
-              <Users size={18} color={Colors.primary} />
+              <Users size={18} color={Colors.text} />
               <Text style={styles.detailText}>Disponible para grupos pequeños</Text>
             </View>
           </View>
@@ -332,12 +332,12 @@ export default function ServiceDetailScreen() {
               <View style={styles.featuresList}>
                 {(service as any).features ? (service as any).features.map((feature: string, index: number) => (
                   <View key={`feature-${index}`} style={styles.featureItem}>
-                    <CheckCircle size={16} color={Colors.success} />
+                    <CheckCircle size={16} color={Colors.successText} />
                     <Text style={styles.featureText}>{feature}</Text>
                   </View>
                 )) : service.tags.map((tag, index) => (
                   <View key={`tag-${index}`} style={styles.featureItem}>
-                    <CheckCircle size={16} color={Colors.success} />
+                    <CheckCircle size={16} color={Colors.successText} />
                     <Text style={styles.featureText}>{tag}</Text>
                   </View>
                 ))}
@@ -373,7 +373,7 @@ export default function ServiceDetailScreen() {
             style={styles.contactButton}
             onPress={handleContactProvider}
           >
-            <MessageCircle size={20} color={Colors.primary} />
+            <MessageCircle size={20} color={Colors.text} />
             <Text style={styles.contactButtonText}>Contactar</Text>
           </TouchableScale>
 
@@ -381,7 +381,7 @@ export default function ServiceDetailScreen() {
             style={styles.bookButton}
             onPress={handleBookService}
           >
-            <Calendar size={20} color={Colors.white} />
+            <Calendar size={20} color={Colors.textOnGold} />
             <Text style={styles.bookButtonText}>Reservar</Text>
           </TouchableScale>
         </View>
@@ -540,12 +540,15 @@ const styles = StyleSheet.create({
   servicePrice: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: Colors.success,
+    // El precio vive sobre un badge GOLD (`Colors.accentLight`). Con
+    // `Colors.success` (#27756b) daba 3.36:1 (falla WCAG AA). Sobre gold va
+    // la tinta oscura `Colors.textOnGold`.
+    color: Colors.textOnGold,
     marginLeft: 4,
   },
   pricePeriod: {
     fontSize: 14,
-    color: Colors.success,
+    color: Colors.textOnGold,
     marginLeft: 2,
   },
   providerSection: {
@@ -708,12 +711,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderRadius: 12,
     backgroundColor: Colors.panel,
+    // El borde iba en `Colors.primary`, que es EXACTAMENTE el mismo color
+    // que el fondo del botón (`Colors.panel`): el borde era invisible.
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: Colors.surfaceBorder,
     gap: 8,
   },
   contactButtonText: {
-    color: Colors.white,
+    color: Colors.text,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -725,11 +730,14 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: Colors.primary,
+    // Gold: el fondo de la barra de acciones es `Colors.panel` y el botón
+    // era `Colors.primary` (mismo color) => el botón principal no se
+    // distinguía de la barra.
+    backgroundColor: Colors.gold,
     gap: 8,
   },
   bookButtonText: {
-    color: Colors.white,
+    color: Colors.textOnGold,
     fontSize: 16,
     fontWeight: '600',
   },

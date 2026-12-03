@@ -579,7 +579,7 @@ export default function MiTableroScreen() {
                 });
               }}
             >
-              <Users size={24} color={Colors.primary} />
+              <Users size={24} color={Colors.text} />
               <View style={styles.profilePreviewTextContainer}>
                 <Text style={styles.profilePreviewText}>Vista Previa del Perfil</Text>
                 <Text style={styles.profilePreviewSubtext}>Ver cómo otros ven tu perfil público</Text>

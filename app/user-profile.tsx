@@ -333,7 +333,7 @@ export default function UserProfileScreen() {
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color={Colors.primary} />
+          <ArrowLeft size={24} color={Colors.text} />
         </TouchableScale>
 
         <View style={styles.notFoundContainer}>
@@ -474,7 +474,7 @@ export default function UserProfileScreen() {
               style={[styles.actionButton, styles.secondaryButton]}
               onPress={handleCall}
             >
-              <Phone size={20} color={Colors.primary} />
+              <Phone size={20} color={Colors.text} />
               <Text style={styles.secondaryButtonText}>Llamar</Text>
             </TouchableScale>
 
@@ -482,7 +482,7 @@ export default function UserProfileScreen() {
               style={[styles.actionButton, styles.followButton, isFollowing && styles.followingButton]}
               onPress={handleFollow}
             >
-              <Heart size={20} color={isFollowing ? Colors.white : Colors.primary} fill={isFollowing} />
+              <Heart size={20} color={isFollowing ? Colors.white : Colors.text} fill={isFollowing} />
               <Text style={[styles.followButtonText, isFollowing && styles.followingButtonText]}>
                 {isFollowing ? 'Siguiendo' : 'Seguir'}
               </Text>
@@ -593,14 +593,14 @@ export default function UserProfileScreen() {
 
           {user.phone && (
             <TouchableScale style={styles.contactItem} onPress={handleCall}>
-              <Phone size={20} color={Colors.primary} />
+              <Phone size={20} color={Colors.text} />
               <Text style={styles.contactText}>{user.phone}</Text>
             </TouchableScale>
           )}
 
           {user.email && (
             <TouchableScale style={styles.contactItem} onPress={handleEmail}>
-              <Mail size={20} color={Colors.primary} />
+              <Mail size={20} color={Colors.text} />
               <Text style={styles.contactText}>{user.email}</Text>
             </TouchableScale>
           )}
@@ -831,17 +831,17 @@ const styles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: Colors.panel,
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: Colors.surfaceBorder,
   },
   secondaryButtonText: {
-    color: Colors.white,
+    color: Colors.text,
     fontSize: 16,
     fontWeight: '600',
   },
   followButton: {
     backgroundColor: Colors.panel,
     borderWidth: 1,
-    borderColor: Colors.primary,
+    borderColor: Colors.surfaceBorder,
   },
   followingButton: {
     backgroundColor: Colors.primary,

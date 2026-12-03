@@ -185,7 +185,7 @@ export function ServiceReservationModal({
             ]}
             disabled={!selectedDate || !selectedSlot}
           >
-            <Check size={24} color={(!selectedDate || !selectedSlot) ? Colors.textLight : Colors.white} />
+            <Check size={24} color={(!selectedDate || !selectedSlot) ? Colors.textMuted : Colors.textOnGold} />
           </TouchableOpacity>
         </View>
 
@@ -274,8 +274,8 @@ export function ServiceReservationModal({
                           <Clock size={16} color={
                             selectedSlot?.startTime === slot.startTime && 
                             selectedSlot?.endTime === slot.endTime 
-                              ? Colors.white 
-                              : Colors.primary
+                              ? Colors.textOnGold 
+                              : Colors.text
                           } />
                           <Text style={[
                             styles.slotTimeText,
@@ -289,7 +289,7 @@ export function ServiceReservationModal({
                           <Users size={14} color={
                             selectedSlot?.startTime === slot.startTime && 
                             selectedSlot?.endTime === slot.endTime 
-                              ? Colors.white 
+                              ? Colors.textOnGold 
                               : Colors.textLight
                           } />
                           <Text style={[
@@ -361,7 +361,10 @@ const styles = StyleSheet.create({
     padding: 16,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    backgroundColor: Colors.surface,
+    // Opaco: `Colors.surface` (8% de blanco) sobre el fondo del modal queda
+    // casi transparente, igual que el problema reportado en el selector de
+    // fechas. Para una hoja/modal va `Colors.panel`.
+    backgroundColor: Colors.panel,
   },
   closeButton: {
     width: 44,
@@ -380,7 +383,9 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.primary,
+    // Gold: `Colors.primary` (#16293a) sobre el fondo night sky daba 1.18:1
+    // (botón prácticamente invisible). El patrón de la app es gold + tinta.
+    backgroundColor: Colors.gold,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -462,8 +467,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dateCardSelected: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.gold,
   },
   dateDayName: {
     fontSize: 12,
@@ -471,7 +476,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   dateDayNameSelected: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   dateNumber: {
     fontSize: 14,
@@ -480,14 +485,14 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   dateNumberSelected: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   dateSlotsCount: {
     fontSize: 10,
     color: Colors.textLight,
   },
   dateSlotsCountSelected: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   slotsContainer: {
     gap: 8,
@@ -503,12 +508,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   slotCardSelected: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary,
+    borderColor: Colors.gold,
+    backgroundColor: Colors.gold,
   },
   slotCardDisabled: {
     opacity: 0.5,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surface,
   },
   slotTime: {
     flexDirection: 'row',
@@ -521,7 +526,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   slotTimeTextSelected: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   slotCapacity: {
     flexDirection: 'row',
@@ -533,7 +538,7 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
   },
   slotCapacityTextSelected: {
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   summary: {
     backgroundColor: Colors.surfaceStrong,
@@ -546,7 +551,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   bookingButton: {
-    backgroundColor: Colors.primary,
+    // Gold: el botón principal tiene que separarse del fondo night sky.
+    // Con `Colors.primary` (#16293a) daba 1.18:1 contra el fondo ( invisible).
+    backgroundColor: Colors.gold,
     borderRadius: 12,
     padding: 16,
     alignItems: 'center',
@@ -554,14 +561,18 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   bookingButtonDisabled: {
-    backgroundColor: Colors.border,
+    // Sin `backgroundColor`: el botón conserva el gold y lo que se apaga es
+    // el TEXTO (opacity). Si el fondo del estado disabled fuera oscuro, la
+    // tinta `Colors.textOnGold` quedaría ilegible encima.
+    borderWidth: 1,
+    borderColor: Colors.surfaceBorder,
   },
   bookingButtonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: Colors.white,
+    color: Colors.textOnGold,
   },
   bookingButtonTextDisabled: {
-    color: Colors.textLight,
+    opacity: 0.5,
   },
 });
