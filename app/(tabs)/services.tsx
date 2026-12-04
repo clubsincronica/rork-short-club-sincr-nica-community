@@ -343,7 +343,7 @@ export default function ServicesScreen() {
           <Text style={styles.sectionTitle}>Mi Calendario</Text>
           <TouchableOpacity 
             style={styles.addEventButton}
-            onPress={() => router.push('/add-event')}
+            onPress={() => router.push('/create-action?type=event')}
           >
             <Plus size={20} color={Colors.white} />
             <Text style={styles.addEventButtonText}>Agregar Evento</Text>

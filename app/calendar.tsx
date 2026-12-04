@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { canManageEvent, canManageEvents } from '@/constants/club';
+import { canManageEvents, isEventOwner, hasAdminRole } from '@/constants/club';
 import {
   View,
   Text,
@@ -109,9 +109,12 @@ export default function CalendarScreen() {
   const selectedDateString = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
   const eventsForSelectedDate = useEventsForDate(selectedDateString);
 
-  // "Mis eventos": los propios + los de las cuentas administradoras del club.
+  // "Mis eventos": los que creó la persona (el título de la pestaña es
+  // "Mis Eventos Creados"). Antes usaba `canManageEvent`, que además de los
+  // propios metía los eventos de las cuentas "del club" según una lista de
+  // EMAILS que no coincide con los roles de la DB.
   const manageableEvents = useMemo(
-    () => events.filter((event) => canManageEvent(event, currentUser)),
+    () => events.filter((event) => isEventOwner(event, currentUser)),
     [events, currentUser]
   );
 
@@ -354,7 +357,16 @@ export default function CalendarScreen() {
 
   const renderEvent = ({ item }: { item: CalendarEvent }) => {
     // El evento puede ser del usuario o de una cuenta administradora del club.
-    const isMyEvent = canManageEvent(item, currentUser);
+    //
+    // El LÁPIZ (editar) y la PAPELERA (borrar) usan la MISMA regla que el
+    // backend: dueño **o** cuenta con rol `admin`/`superuser` en la DB
+    // (`resolveCurrentRole`). Antes el front decidía por una lista de EMAILS
+    // de cuentas del club, que no coincide con los roles de la DB: la cuenta
+    // real de Eul arra (`eularra@gmail.com`, role `user`) veía el lápiz sobre
+    // eventos ajenos y al guardar daba "403 You do not own this event"
+    // (2026-12-04, reportado por Mati). Ahora el lápiz NUNCA lleva a un 403.
+    const isMyEvent = isEventOwner(item, currentUser);
+    const canManageThisEvent = isMyEvent || hasAdminRole(currentUser);
     const hasReservation = userReservations.some(r => r.eventId === item.id && r.status !== 'cancelled');
     const availableSpots = item.maxParticipants - item.currentParticipants;
     // Quién organiza el evento: se muestra en la agenda del club para que
@@ -381,7 +393,7 @@ export default function CalendarScreen() {
               {item.startTime} - {item.endTime}
             </Text>
           </View>
-          {isMyEvent && (
+          {canManageThisEvent && (
             <View style={styles.eventActions}>
               <TouchableOpacity onPress={() => openEventModal(item)}>
                 <Edit2 size={18} color={Colors.text} />
@@ -569,7 +581,7 @@ export default function CalendarScreen() {
               {canManageEvents(currentUser) && (
                 <TouchableOpacity
                   style={styles.addEventButton}
-                  onPress={() => router.push('/add-event')}
+                  onPress={() => router.push('/create-action?type=event')}
                 >
                   <Plus size={20} color={Colors.textOnGold} />
                 </TouchableOpacity>

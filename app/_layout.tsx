@@ -104,7 +104,6 @@ function RootLayoutNav() {
       <Stack.Screen name="settings" options={{ presentation: 'modal', title: 'Settings' }} />
       <Stack.Screen name="privacy" options={{ presentation: 'modal', title: 'Privacy Policy' }} />
       <Stack.Screen name="help" options={{ presentation: 'modal', title: 'Help & Support' }} />
-      <Stack.Screen name="add-event" options={{ presentation: 'modal', title: 'Add Event' }} />
     </Stack>
   );
 }

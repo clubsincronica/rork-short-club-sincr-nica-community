@@ -112,6 +112,24 @@ export interface CalendarEvent {
   meetingPoint?: string;
   /** Si es false, la ubicacion NO se incluye en el email de confirmacion. */
   includeLocationInEmail?: boolean;
+
+  // --- Recurrencia (2026-12-04) ------------------------------------------------
+  /**
+   * El evento es parte de una serie recurrente.
+   *
+   * La recurrencia se MATERIALIZA en el backend: hay una fila de `events` por
+   * fecha. La primera es la RAIZ de la serie (`parentEventId` vacio) y las
+   * demas la apuntan (`parentEventId` = id de la raiz).
+   */
+  isRecurring?: boolean;
+  /** Fecha de inicio de la serie (YYYY-MM-DD, ISO). */
+  recurringStartDate?: string | null;
+  /** Fecha de fin de la serie (YYYY-MM-DD, ISO). */
+  recurringEndDate?: string | null;
+  /** Dias de la semana de la serie: 0 = domingo ... 6 = sabado. */
+  daysOfWeek?: number[];
+  /** Id de la raiz de la serie (en la raiz misma es null/undefined). */
+  parentEventId?: string | null;
 }
 
 export interface RecurringPattern {

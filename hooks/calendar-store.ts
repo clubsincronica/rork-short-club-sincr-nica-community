@@ -41,6 +41,25 @@ export function mapApiEvent(raw: any): CalendarEvent {
         isServiceProvider: true,
       });
 
+  // Días de la serie: 0 = domingo ... 6 = sábado. La API los devuelve como
+  // JSON (texto) en `days_of_week`; algunos endpoints ya los dan como array.
+  const rawDays = raw?.daysOfWeek ?? raw?.days_of_week;
+  let daysOfWeek: number[] = [];
+  if (Array.isArray(rawDays)) {
+    daysOfWeek = rawDays.map((d: any) => Number(d)).filter((d: number) => Number.isInteger(d));
+  } else if (typeof rawDays === 'string' && rawDays.trim()) {
+    try {
+      const parsed = JSON.parse(rawDays);
+      if (Array.isArray(parsed)) {
+        daysOfWeek = parsed.map((d: any) => Number(d)).filter((d: number) => Number.isInteger(d));
+      }
+    } catch {
+      daysOfWeek = [];
+    }
+  }
+
+  const rawParentId = raw?.parentEventId ?? raw?.parent_event_id;
+
   return {
     id: String(raw?.id ?? ''),
     providerId: String(raw?.providerId ?? raw?.provider_id ?? provider.id ?? ''),
@@ -61,6 +80,12 @@ export function mapApiEvent(raw: any): CalendarEvent {
     meetingPoint: raw?.meetingPoint ?? raw?.meeting_point ?? undefined,
     includeLocationInEmail: raw?.includeLocationInEmail ?? raw?.include_location_in_email ?? true,
     status: raw?.status ?? 'upcoming',
+    // Recurrencia (2026-12-04)
+    isRecurring: Boolean(raw?.isRecurring ?? raw?.is_recurring ?? false),
+    recurringStartDate: raw?.recurringStartDate ?? raw?.recurring_start_date ?? null,
+    recurringEndDate: raw?.recurringEndDate ?? raw?.recurring_end_date ?? null,
+    daysOfWeek,
+    parentEventId: rawParentId == null || rawParentId === '' ? null : String(rawParentId),
   };
 }
 
@@ -299,6 +324,11 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
           includeLocationInEmail: event.includeLocationInEmail !== false,
           tags: event.tags,
           status: 'upcoming',
+          // Recurrencia (2026-12-04): el backend materializa la serie.
+          isRecurring: Boolean(event.isRecurring),
+          recurringStartDate: event.recurringStartDate ?? null,
+          recurringEndDate: event.recurringEndDate ?? null,
+          daysOfWeek: Array.isArray(event.daysOfWeek) ? event.daysOfWeek : [],
         },
       });
 
@@ -334,6 +364,13 @@ export const [CalendarProvider, useCalendar] = createContextHook(() => {
           includeLocationInEmail: updates.includeLocationInEmail !== false,
           tags: updates.tags,
           status: updates.status,
+          // Recurrencia (2026-12-04): si cambian las fechas o los días, el
+          // backend re-materializa la serie; si no, actualiza todas las
+          // ocurrencias.
+          isRecurring: updates.isRecurring,
+          recurringStartDate: updates.recurringStartDate ?? null,
+          recurringEndDate: updates.recurringEndDate ?? null,
+          daysOfWeek: Array.isArray(updates.daysOfWeek) ? updates.daysOfWeek : [],
         },
       });
       await fetchEvents();

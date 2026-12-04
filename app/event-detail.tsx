@@ -128,7 +128,7 @@ export default function EventDetailScreen() {
               : undefined,
           price: realEvent.price || 0,
           originalPrice: realEvent.price || 0,
-          currency: 'EUR',
+          currency: 'ARS',
           category: realEvent.category || 'Evento',
           tags: realEvent.tags || [],
           maxAttendees: realEvent.maxParticipants || 10,

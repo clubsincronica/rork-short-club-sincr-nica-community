@@ -289,7 +289,7 @@ export default function AddServiceScreen() {
           <Text style={styles.label}>Precio *</Text>
           <TextInput
             style={styles.input}
-            placeholder="€45"
+            placeholder="$45"
             value={formData.price}
             onChangeText={(value) => updateFormData('price', value)}
             keyboardType="numeric"

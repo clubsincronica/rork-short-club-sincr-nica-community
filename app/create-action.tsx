@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Modal,
   Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +32,7 @@ import {
   Package,
   Briefcase,
   ChevronRight,
+  Delete as TrashIcon,
 } from '@/components/SmartIcons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCalendar } from '@/hooks/calendar-store';
@@ -42,7 +42,12 @@ import { useProducts } from '@/hooks/products-store';
 import { useLodging } from '@/hooks/lodging-store';
 import { Colors, Gradients } from '@/constants/colors';
 import { DateField } from '@/components/DateField';
+import { TimeField } from '@/components/TimeField';
+import { TimeRangePickerModal, timeToMinutes } from '@/components/TimePickerModal';
+import { CommissionBreakdown } from '@/components/CommissionBreakdown';
 import { arToIso, formatDateAR, isValidDate } from '@/utils/date';
+import { formatPrice } from '@/constants/currency';
+import type { ServiceCategory } from '@/types/user';
 
 type ActionType = 'event' | 'service' | 'product' | 'lodging';
 
@@ -59,9 +64,17 @@ interface ActionData {
   isRecurring: boolean;
   recurringStartDate: string;
   recurringEndDate: string;
+  /** Días del evento recurrente (nombres: 'monday'...). 0 = domingo. */
+  recurringDays: string[];
   eventDate: string;
   eventTime: string;
   eventEndTime: string;
+  /** Etiquetas del evento (separadas por coma). */
+  tags: string;
+  /** Aclaración textual del punto de encuentro (email de confirmación). */
+  meetingPoint: string;
+  /** Si es false, la ubicación NO se incluye en el email de confirmación. */
+  includeLocationInEmail: boolean;
 
   // Service-specific
   duration: string;
@@ -85,6 +98,36 @@ interface ActionData {
   isOnline: boolean;
   maxParticipants: string;
 }
+
+/**
+ * Días de la semana en la convención del backend: **0 = domingo ... 6 = sábado**
+ * (igual que `services.schedule.dayOfWeek`, que usa `Date.getDay()`).
+ * El selector de la app muestra los días en orden lunes→domingo, así que el
+ * índice del chip NO es el número del backend.
+ */
+const RECURRING_DAY_INDEX: Record<string, number> = {
+  sunday: 0,
+  monday: 1,
+  tuesday: 2,
+  wednesday: 3,
+  thursday: 4,
+  friday: 5,
+  saturday: 6,
+};
+
+/** 'wednesday' -> 3 · 3 -> 'wednesday' */
+const recurringDayToIndex = (day: string): number =>
+  RECURRING_DAY_INDEX[String(day || '').trim().toLowerCase()] ?? -1;
+
+const RECURRING_DAY_NAMES = [
+  'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday',
+];
+
+/** 3 -> 'wednesday' (para cargar una serie al editar) */
+const recurringIndexToName = (index: number): string =>
+  RECURRING_DAY_NAMES[index] ?? '';
+
+const VALID_ACTION_TYPES: ActionType[] = ['event', 'service', 'product', 'lodging'];
 
 const CATEGORIES = {
   event: [
@@ -122,25 +165,36 @@ export default function CreateActionScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const { currentUser } = useUser();
-  const { addEvent, updateEvent, events } = useCalendar();
-  const { addService, updateService, services } = useServices();
-  const { addProduct, updateProduct, products } = useProducts();
-  const { addLodging, updateLodging, lodgings } = useLodging();
+  const { addEvent, updateEvent, deleteEvent, events } = useCalendar();
+  const { addService, updateService, deleteService, services } = useServices();
+  const { addProduct, updateProduct, deleteProduct, products } = useProducts();
+  const { addLodging, updateLodging, deleteLodging, lodgings } = useLodging();
 
   // Edit mode detection
   const isEditMode = params.itemId ? true : false;
   const editItemId = params.itemId as string;
   const editItemType = params.itemType as string;
 
+  // Tipo pedido por la ruta (`/create-action?type=event`): el botón "+" del
+  // calendario entra directo al formulario de evento, sin pasar por la
+  // pantalla de elegir tipo (2026-12-04: se unificó `add-event` con este flow).
+  const requestedType = String(params.type ?? '').trim().toLowerCase() as ActionType;
+  const hasRequestedType = VALID_ACTION_TYPES.includes(requestedType);
+  const initialType: ActionType =
+    isEditMode && editItemType
+      ? (editItemType as ActionType)
+      : hasRequestedType
+        ? requestedType
+        : 'event';
+
   console.log('CreateAction: Edit mode:', isEditMode, 'ItemID:', editItemId, 'Type:', editItemType);
 
-  const [currentStep, setCurrentStep] = useState(isEditMode ? 2 : 1); // Start at step 2 if editing
+  const [currentStep, setCurrentStep] = useState(isEditMode || hasRequestedType ? 2 : 1); // Paso 2 si editamos o si vino el tipo por la URL
   const totalSteps = 4;
   const [isTimeSlotModalVisible, setIsTimeSlotModalVisible] = useState(false);
-  const [newTimeSlot, setNewTimeSlot] = useState('');
 
   const [actionData, setActionData] = useState<ActionData>({
-    type: (isEditMode && editItemType) ? editItemType as ActionType : 'event',
+    type: initialType,
     title: '',
     description: '',
     price: '',
@@ -152,9 +206,13 @@ export default function CreateActionScreen() {
     isRecurring: false,
     recurringStartDate: '',
     recurringEndDate: '',
+    recurringDays: [],
     eventDate: '',
     eventTime: '',
     eventEndTime: '',
+    tags: '',
+    meetingPoint: '',
+    includeLocationInEmail: true,
     // Service-specific
     duration: '60',
     // Service calendar integration
@@ -178,6 +236,44 @@ export default function CreateActionScreen() {
   const updateData = (field: keyof ActionData, value: any) => {
     setActionData(prev => ({ ...prev, [field]: value }));
   };
+
+  /**
+   * Elige la hora de INICIO y recalcula la de FIN si ya no queda atrás.
+   *
+   * Antes la hora se tipeaba en dos campos sueltos y el error (fin antes que
+   * inicio) sólo aparecía al final del flujo. Ahora, con el selector táctil,
+   * al elegir el inicio se propone un fin coherente y el error se muestra
+   * debajo del campo, en el momento.
+   */
+  const setEventStartTime = (value: string) => {
+    setActionData(prev => {
+      const duration = parseInt(prev.duration) || 60;
+      const proposedEnd = calculateEndTime(value, duration);
+      const currentEnd = prev.eventEndTime;
+      const needsNewEnd =
+        !currentEnd ||
+        (!!value && timeToMinutes(currentEnd) <= timeToMinutes(value));
+      return {
+        ...prev,
+        eventTime: value,
+        eventEndTime: needsNewEnd ? proposedEnd : currentEnd,
+      };
+    });
+  };
+
+  /**
+   * Error de la hora de fin, mostrado EN EL MOMENTO (no sólo al enviar).
+   * `null` cuando no hay problema.
+   */
+  const eventTimeError: string | null = useMemo(() => {
+    const start = actionData.eventTime;
+    const end = actionData.eventEndTime;
+    if (!start || !end) return null;
+    if (timeToMinutes(end) <= timeToMinutes(start)) {
+      return 'La hora de fin tiene que ser posterior a la de inicio.';
+    }
+    return null;
+  }, [actionData.eventTime, actionData.eventEndTime]);
 
   /**
    * Elige la foto del evento/producto y la deja como data-URI en
@@ -311,17 +407,54 @@ export default function CreateActionScreen() {
           isRecurring: existingItem.isRecurring || (existingItem.recurring !== undefined) || false,
           recurringStartDate: toIsoState(existingItem.recurringStartDate || existingItem.recurring?.startDate || ''),
           recurringEndDate: toIsoState(existingItem.recurringEndDate || existingItem.recurring?.endDate || ''),
+          // La API devuelve los días como 0-6 (0 = domingo); el selector usa
+          // nombres ('monday', ...).
+          recurringDays: Array.isArray(existingItem.daysOfWeek)
+            ? existingItem.daysOfWeek
+                .map((d: any) => (typeof d === 'number' ? recurringIndexToName(d) : String(d)))
+                .filter(Boolean)
+            : [],
           eventDate: toIsoState(existingItem.date || existingItem.eventDate || ''),
           eventTime: existingItem.startTime || existingItem.time || existingItem.eventTime || '',
           eventEndTime: existingItem.endTime || '',
+          tags: Array.isArray(existingItem.tags) ? existingItem.tags.join(', ') : (existingItem.tags || ''),
+          meetingPoint: existingItem.meetingPoint || '',
+          includeLocationInEmail: existingItem.includeLocationInEmail !== false,
           // Service-specific
           duration: existingItem.duration?.toString() || '60',
           // Service calendar integration
+          //
+          // 2026-12-04: el backend guarda `services.schedule` como un ARRAY de
+          // slots `{ dayOfWeek: 0-6, startTime, endTime, maxSlots }` (0 =
+          // domingo, como `services.schedule.dayOfWeek`). Antes el editor
+          // leía `schedule?.daysOfWeek` / `schedule?.timeSlots`, que NO
+          // existen en ese shape => al editar un servicio con agenda, los
+          // días y los horarios se perdían en silencio (se guardaban vacíos).
           hasSchedule: existingItem.isScheduled || existingItem.hasSchedule || false,
           startDate: toIsoState(existingItem.startDate || ''),
           endDate: toIsoState(existingItem.endDate || ''),
-          selectedDays: existingItem.schedule?.daysOfWeek || existingItem.selectedDays || [],
-          timeSlots: existingItem.schedule?.timeSlots || existingItem.timeSlots || [],
+          selectedDays: Array.isArray(existingItem.schedule)
+            ? Array.from(
+                new Set(
+                  existingItem.schedule
+                    .map((slot: any) => recurringIndexToName(Number(slot?.dayOfWeek)))
+                    .filter(Boolean)
+                )
+              )
+            : (existingItem.schedule?.daysOfWeek || existingItem.selectedDays || []),
+          timeSlots: Array.isArray(existingItem.schedule)
+            ? Array.from(
+                new Set(
+                  existingItem.schedule
+                    .map((slot: any) =>
+                      slot?.startTime
+                        ? `${slot.startTime}-${slot.endTime || slot.startTime}`
+                        : ''
+                    )
+                    .filter(Boolean)
+                )
+              )
+            : (existingItem.schedule?.timeSlots || existingItem.timeSlots || []),
           // Lodging-specific
           lodgingType: existingItem.type || '',
           maxGuests: existingItem.maxGuests?.toString() || '4',
@@ -373,7 +506,7 @@ export default function CreateActionScreen() {
               Alert.alert('Error', 'La fecha de fin es requerida');
               return false;
             }
-            if (actionData.selectedDays.length === 0) {
+            if (actionData.recurringDays.length === 0) {
               Alert.alert('Error', 'Debe seleccionar al menos un día de la semana');
               return false;
             }
@@ -492,7 +625,11 @@ export default function CreateActionScreen() {
           : actionData.eventDate;
 
         // Map category
-        const categoryMap: { [key: string]: string } = {
+        // (2026-12-04: se tipa como `ServiceCategory` para que el objeto
+        // que se manda a `addEvent`/`updateEvent` sea válido. Antes el mapa
+        // era `{ [key: string]: string }` y el `category` salía como `string`
+        // => error de tipos en el store.)
+        const categoryMap: Record<string, ServiceCategory> = {
           'talleres': 'yoga',
           'ceremonias': 'spiritual-guidance',
           'retiros': 'meditation',
@@ -512,17 +649,30 @@ export default function CreateActionScreen() {
           isOnline: actionData.isOnline,
           maxParticipants: parseInt(actionData.maxParticipants) || 10,
           price: actionData.isFree ? 0 : (parseFloat(actionData.price) || 0),
-          tags: [],
+          // Etiquetas: texto separado por comas -> array.
+          tags: actionData.tags
+            .split(',')
+            .map((t) => t.trim())
+            .filter((t) => t.length > 0),
+          // Punto de encuentro y si la ubicación va en el email de confirmación.
+          meetingPoint: actionData.meetingPoint.trim() || undefined,
+          includeLocationInEmail: actionData.includeLocationInEmail,
           // La foto va como data-URI en `image` (una sola por evento).
           ...(actionData.images.length > 0 && actionData.images[0]
             ? { image: actionData.images[0] }
             : {}),
-          permissions: actionData.permissions, // Include permissions
-          isActive: actionData.isActive, // Include isActive
-          isRecurring: actionData.isRecurring, // Include recurring flag
+          // RECURRENCIA (2026-12-04): antes estos campos se mandaban y la base
+          // no los tenía => se perdían en silencio. Ahora el backend
+          // materializa la serie (una fila por fecha).
+          isRecurring: actionData.isRecurring,
           recurringStartDate: actionData.isRecurring ? actionData.recurringStartDate : undefined,
           recurringEndDate: actionData.isRecurring ? actionData.recurringEndDate : undefined,
-          selectedDays: actionData.isRecurring ? actionData.selectedDays : undefined, // Days of week for recurring events
+          // Días en la convención del backend: 0 = domingo ... 6 = sábado.
+          daysOfWeek: actionData.isRecurring
+            ? actionData.recurringDays
+                .map((day) => recurringDayToIndex(day))
+                .filter((index) => index >= 0)
+            : undefined,
         };
 
         console.log('📅 Create Action: Event data:', calendarEvent);
@@ -685,8 +835,10 @@ export default function CreateActionScreen() {
           // `products.images` es un array JSON; la foto elegida va en [0].
           images: actionData.images,
           isDigital: actionData.isOnline,
-          isAvailable: actionData.isActive, // Map isActive to isAvailable
-          permissions: actionData.permissions, // Include permissions
+          // 2026-12-04: `products` NO tiene columnas `permissions` ni
+          // `is_active` (sí `in_stock`). Antes se mandaban dos campos que se
+          // perdían en silencio. Ahora se manda el que existe de verdad.
+          inStock: actionData.isActive,
         };
 
         console.log('🛍️ Create Action: Product data:', productData);
@@ -779,6 +931,81 @@ export default function CreateActionScreen() {
           : 'Hubo un problema al crear la acción. Inténtalo de nuevo.'
       );
     }
+  };
+
+  /**
+   * Quita el prefijo de tipo y el sufijo de timestamp del id de ruta.
+   * ("event-123" -> "123", "123-1735689600000" -> "123").
+   */
+  const getCleanId = (rawId: string): string => {
+    let cleanId = rawId.replace(/^(event-|service-|product-|lodging-)/, '');
+    if (cleanId.includes('-')) {
+      const parts = cleanId.split('-');
+      const lastPart = parts[parts.length - 1];
+      if (lastPart && lastPart.length > 10 && !isNaN(Number(lastPart))) {
+        cleanId = parts.slice(0, -1).join('-');
+      }
+    }
+    return cleanId;
+  };
+
+  /**
+   * ELIMINAR desde el editor (2026-12-04).
+   *
+   * Antes el editor (`create-action`) sólo permitía guardar: no había forma
+   * de borrar desde ahí, y Mati reportó que "no lo deja borrar" desde el
+   * editor del tablero. Ahora hay un botón "Eliminar" en el paso de revisión,
+   * con confirmación.
+   *
+   * Para un evento recurrente se borra TODA la serie (lo hace el backend:
+   * `DELETE FROM events WHERE id = $1 OR parent_event_id = $1`).
+   */
+  const handleDeleteItem = () => {
+    if (!isEditMode || !editItemId) return;
+
+    const type = actionData.type;
+    const cleanId = getCleanId(editItemId);
+    const label =
+      type === 'event' ? 'evento' : type === 'service' ? 'servicio' : type === 'product' ? 'producto' : 'alojamiento';
+
+    Alert.alert(
+      `Eliminar ${label}`,
+      `¿Seguro que querés eliminar "${actionData.title}"? Esta acción no se puede deshacer.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (type === 'event') {
+                await deleteEvent(cleanId);
+              } else if (type === 'service') {
+                await deleteService(cleanId);
+              } else if (type === 'product') {
+                await deleteProduct(cleanId);
+              } else {
+                await deleteLodging(cleanId);
+              }
+              Alert.alert('Eliminado', `"${actionData.title}" se eliminó.`, [
+                { text: 'OK', onPress: () => router.back() },
+              ]);
+            } catch (error: any) {
+              const detail =
+                typeof error?.message === 'string' && error.message.trim()
+                  ? error.message.trim()
+                  : '';
+              Alert.alert(
+                'Error',
+                detail
+                  ? `No se pudo eliminar: ${detail}`
+                  : 'No se pudo eliminar. Inténtalo de nuevo.'
+              );
+            }
+          },
+        },
+      ]
+    );
   };
 
   const calculateEndTime = (startTime: string, durationMinutes: number) => {
@@ -949,8 +1176,12 @@ export default function CreateActionScreen() {
             keyboardType="numeric"
             editable={!actionData.isFree}
           />
-          <Text style={styles.inputSuffix}>EUR</Text>
+          <Text style={styles.inputSuffix}>ARS</Text>
         </View>
+        {/* Calculadora de comisiones (2026-12-04, pedido de Mati): muestra
+            de entrada cuánto queda después de la comisión de la app (2%) y
+            de Mercado Pago (4%), y de qué deviene cada una. */}
+        <CommissionBreakdown price={actionData.price} isFree={actionData.isFree} />
         <View style={styles.switchRow}>
           <View style={styles.switchInfo}>
             <Text style={styles.switchLabel}>Sin Precio (Gratuito)</Text>
@@ -1032,16 +1263,16 @@ export default function CreateActionScreen() {
                 <View style={styles.daysGrid}>
                   {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day, index) => {
                     const dayValue = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'][index];
-                    const isSelected = actionData.selectedDays.includes(dayValue);
+                    const isSelected = actionData.recurringDays.includes(dayValue);
                     return (
                       <TouchableOpacity
                         key={day}
                         style={[styles.dayChip, isSelected && styles.dayChipSelected]}
                         onPress={() => {
                           const newDays = isSelected
-                            ? actionData.selectedDays.filter(d => d !== dayValue)
-                            : [...actionData.selectedDays, dayValue];
-                          updateData('selectedDays', newDays);
+                            ? actionData.recurringDays.filter(d => d !== dayValue)
+                            : [...actionData.recurringDays, dayValue];
+                          updateData('recurringDays', newDays);
                         }}
                       >
                         <Text style={[styles.dayLabel, isSelected && styles.dayLabelSelected]}>
@@ -1053,35 +1284,29 @@ export default function CreateActionScreen() {
                 </View>
               </View>
 
-              {/* Time inputs for recurring events */}
+              {/* Time inputs for recurring events.
+                  2026-12-04: la hora NO se tipea más. Se elige con un
+                  selector táctil (`TimeField`), igual que la fecha
+                  (`DateField`): no se puede escribir `25:00` ni `10:00-2:00`
+                  y el error se ve al instante, no recién al final. */}
               <View style={styles.formRow}>
                 <View style={styles.formGroupHalf}>
-                  <Text style={styles.label}>Hora de inicio <Text style={styles.required}>*</Text></Text>
-                  <View style={styles.inputWithIcon}>
-                    <Clock size={20} color={Colors.textLight} />
-                    <TextInput
-                      style={styles.inputWithPadding}
-                      placeholder="HH:MM"
-                      value={actionData.eventTime}
-                      onChangeText={(text) => updateData('eventTime', text)}
-                      maxLength={5}
-                    />
-                  </View>
-                  <Text style={styles.inputHelper}>Ejemplo: 14:30</Text>
+                  <TimeField
+                    label="Hora de inicio *"
+                    value={actionData.eventTime}
+                    onChange={setEventStartTime}
+                    helper="Tocá y elegí la hora."
+                  />
                 </View>
                 <View style={styles.formGroupHalf}>
-                  <Text style={styles.label}>Hora de fin <Text style={styles.required}>*</Text></Text>
-                  <View style={styles.inputWithIcon}>
-                    <Clock size={20} color={Colors.textLight} />
-                    <TextInput
-                      style={styles.inputWithPadding}
-                      placeholder="HH:MM"
-                      value={actionData.eventEndTime}
-                      onChangeText={(text) => updateData('eventEndTime', text)}
-                      maxLength={5}
-                    />
-                  </View>
-                  <Text style={styles.inputHelper}>Ejemplo: 16:00</Text>
+                  <TimeField
+                    label="Hora de fin *"
+                    value={actionData.eventEndTime}
+                    onChange={(text: string) => updateData('eventEndTime', text)}
+                    helper={eventTimeError ?? undefined}
+                    error={eventTimeError ?? undefined}
+                    minTime={actionData.eventTime || undefined}
+                  />
                 </View>
               </View>
             </>
@@ -1096,21 +1321,55 @@ export default function CreateActionScreen() {
                 />
               </View>
               <View style={styles.formGroupHalf}>
-                <Text style={styles.label}>Hora <Text style={styles.required}>*</Text></Text>
-                <View style={styles.inputWithIcon}>
-                  <Clock size={20} color={Colors.textLight} />
-                  <TextInput
-                    style={styles.inputWithPadding}
-                    placeholder="HH:MM"
-                    value={actionData.eventTime}
-                    onChangeText={(text) => updateData('eventTime', text)}
-                    maxLength={5}
-                  />
-                </View>
-                <Text style={styles.inputHelper}>Ejemplo: 14:30</Text>
+                <TimeField
+                  label="Hora *"
+                  value={actionData.eventTime}
+                  onChange={setEventStartTime}
+                  helper="Tocá y elegí la hora."
+                />
               </View>
             </View>
           )}
+
+          {/* Etiquetas, punto de encuentro y ubicación en el email.
+              Portados de `add-event` (2026-12-04), que se eliminó al unificar
+              los flows: estos 3 campos SÍ se guardan en la base. */}
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Etiquetas</Text>
+            <TextInput
+              style={styles.inputWithPadding}
+              placeholder="relajación, principiantes, meditación"
+              value={actionData.tags}
+              onChangeText={(text: string) => updateData('tags', text)}
+            />
+            <Text style={styles.inputHelper}>Separadas por coma. Se usan para encontrar tu evento.</Text>
+          </View>
+
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Punto de encuentro</Text>
+            <TextInput
+              style={styles.inputWithPadding}
+              placeholder="Cómo reconocer el lugar de encuentro"
+              value={actionData.meetingPoint}
+              onChangeText={(text: string) => updateData('meetingPoint', text)}
+            />
+            <Text style={styles.inputHelper}>Se muestra en el email de confirmación.</Text>
+          </View>
+
+          <View style={styles.switchRow}>
+            <View style={styles.switchInfo}>
+              <Text style={styles.switchLabel}>Incluir la ubicación en el email</Text>
+              <Text style={styles.switchSubtext}>
+                Si lo apagás, el mail muestra sólo el punto de encuentro
+              </Text>
+            </View>
+            <Switch
+              value={actionData.includeLocationInEmail}
+              onValueChange={(value: boolean) => updateData('includeLocationInEmail', value)}
+              trackColor={{ false: Colors.border, true: Colors.primary }}
+              thumbColor={actionData.includeLocationInEmail ? Colors.white : Colors.textLight}
+            />
+          </View>
         </>
       )}
 
@@ -1243,7 +1502,7 @@ export default function CreateActionScreen() {
                   </TouchableOpacity>
                 </View>
                 <Text style={styles.inputHelper}>
-                  Ejemplo: 10:00-12:00, 14:00-16:00 (cada horario es un slot reservable)
+                  Elegí la hora de inicio y de fin con el selector. Cada horario es un slot reservable.
                 </Text>
               </View>
             </View>
@@ -1398,60 +1657,57 @@ export default function CreateActionScreen() {
         </Text>
       </View>
 
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>¿Qué pueden hacer las personas?</Text>
-        <Text style={styles.inputHelper}>
-          Selecciona las acciones que los participantes podrán realizar
-        </Text>
-        <View style={styles.permissionsGrid}>
-          {(() => {
-            // Different permissions based on type
-            let permissionOptions: string[] = [];
-            if (actionData.type === 'event') {
-              permissionOptions = ['Ver detalles', 'Reservar', 'Comentar', 'Compartir', 'Cancelar', 'Reprogramar'];
-            } else if (actionData.type === 'service') {
-              permissionOptions = ['Ver detalles', 'Reservar', 'Comentar', 'Compartir', 'Cancelar', 'Reprogramar'];
-            } else if (actionData.type === 'product') {
-              permissionOptions = ['Ver detalles', 'Comprar', 'Comentar', 'Compartir', 'Contactar'];
-            }
-
-            return permissionOptions.map((permission) => {
-              const isSelected = actionData.permissions.includes(permission);
-              return (
-                <TouchableOpacity
-                  key={permission}
-                  style={[styles.permissionButton, isSelected && styles.permissionButtonSelected]}
-                  onPress={() => {
-                    const newPermissions = isSelected
-                      ? actionData.permissions.filter(p => p !== permission)
-                      : [...actionData.permissions, permission];
-                    updateData('permissions', newPermissions);
-                  }}
-                >
-                  <Text style={[styles.permissionText, isSelected && styles.permissionTextSelected]}>
-                    {permission}
-                  </Text>
-                </TouchableOpacity>
-              );
-            });
-          })()}
-        </View>
-      </View>
-
-      <View style={styles.formGroup}>
-        <View style={styles.switchRow}>
-          <View style={styles.switchInfo}>
-            <Text style={styles.switchLabel}>Estado Activo</Text>
-            <Text style={styles.switchSubtext}>Activar/desactivar este {actionData.type} para reservas</Text>
+      {/* PERMISOS + ESTADO ACTIVO: sólo para SERVICIOS (2026-12-04).
+          El backend sólo tiene esas columnas en `services`
+          (`services.permissions`, `services.is_active`). Para eventos,
+          productos y alojamiento la app preguntaba y el dato se perdía en
+          silencio => no se muestra lo que no se guarda. */}
+      {actionData.type === 'service' && (
+        <>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>¿Qué pueden hacer las personas?</Text>
+            <Text style={styles.inputHelper}>
+              Selecciona las acciones que los participantes podrán realizar
+            </Text>
+            <View style={styles.permissionsGrid}>
+              {(['Ver detalles', 'Reservar', 'Comentar', 'Compartir', 'Cancelar', 'Reprogramar'] as string[]).map((permission) => {
+                const isSelected = actionData.permissions.includes(permission);
+                return (
+                  <TouchableOpacity
+                    key={permission}
+                    style={[styles.permissionButton, isSelected && styles.permissionButtonSelected]}
+                    onPress={() => {
+                      const newPermissions = isSelected
+                        ? actionData.permissions.filter(p => p !== permission)
+                        : [...actionData.permissions, permission];
+                      updateData('permissions', newPermissions);
+                    }}
+                  >
+                    <Text style={[styles.permissionText, isSelected && styles.permissionTextSelected]}>
+                      {permission}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
-          <Switch
-            value={actionData.isActive}
-            onValueChange={(value) => updateData('isActive', value)}
-            trackColor={{ false: Colors.border, true: Colors.success }}
-            thumbColor={actionData.isActive ? Colors.white : Colors.textLight}
-          />
-        </View>
-      </View>
+
+          <View style={styles.formGroup}>
+            <View style={styles.switchRow}>
+              <View style={styles.switchInfo}>
+                <Text style={styles.switchLabel}>Estado Activo</Text>
+                <Text style={styles.switchSubtext}>Activar/desactivar este servicio para reservas</Text>
+              </View>
+              <Switch
+                value={actionData.isActive}
+                onValueChange={(value) => updateData('isActive', value)}
+                trackColor={{ false: Colors.border, true: Colors.success }}
+                thumbColor={actionData.isActive ? Colors.white : Colors.textLight}
+              />
+            </View>
+          </View>
+        </>
+      )}
     </View>
   );
 
@@ -1480,7 +1736,7 @@ export default function CreateActionScreen() {
             <View style={styles.reviewDetailRow}>
               <DollarSign size={16} color={Colors.textLight} />
               <Text style={styles.reviewDetailText}>
-                {actionData.price ? `€${actionData.price}` : 'Gratuito'}
+                {actionData.price ? formatPrice(actionData.price) : 'Gratuito'}
               </Text>
             </View>
 
@@ -1509,11 +1765,11 @@ export default function CreateActionScreen() {
                         {actionData.eventTime} - {actionData.eventEndTime}
                       </Text>
                     </View>
-                    {actionData.selectedDays.length > 0 && (
+                    {actionData.recurringDays.length > 0 && (
                       <View style={styles.reviewDetailRow}>
                         <CalendarIcon size={16} color={Colors.textLight} />
                         <Text style={styles.reviewDetailText}>
-                          {actionData.selectedDays.map(day => {
+                          {actionData.recurringDays.map(day => {
                             const dayMap: { [key: string]: string } = {
                               'monday': 'Lun',
                               'tuesday': 'Mar',
@@ -1577,6 +1833,28 @@ export default function CreateActionScreen() {
             )}
           </View>
         </View>
+
+        {/* Comisiones (2026-12-04): en el paso de revisión se repite el
+            desglose para que el "precio final" sea explícito antes de
+            confirmar. */}
+        <CommissionBreakdown price={actionData.price} isFree={actionData.isFree} compact />
+
+        {/* ELIMINAR (2026-12-04).
+            El editor no tenía forma de borrar: Mati报告ó que desde el
+            editor de tablero "no lo deja borrar". Sólo se muestra en modo
+            edición, y con confirmación. Para un evento recurrente se borra
+            TODA la serie (lo hace el backend). */}
+        {isEditMode && (
+          <TouchableOpacity
+            style={styles.deleteButton}
+            onPress={handleDeleteItem}
+            accessibilityRole="button"
+            accessibilityLabel={`Eliminar ${actionData.title}`}
+          >
+            <TrashIcon size={18} color={Colors.danger} />
+            <Text style={styles.deleteButtonText}>Eliminar</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   };
@@ -1648,74 +1926,21 @@ export default function CreateActionScreen() {
         </View>
       </KeyboardAvoidingView>
 
-      {/* Time Slot Input Modal */}
-      <Modal
+      {/* Time Slot Input Modal.
+          2026-12-04: el horario ya NO se escribe a mano (antes era un
+          `TextInput` con `HH:MM-HH:MM`, que dejaba pasar `10:00-2:00`,
+          `25:00-26:00` o `10.00-12.00` y el error sólo aparecía al final).
+          Ahora se elige con ruedas táctiles en dos pasos (desde → hasta) y
+          se validan el orden y el solapamiento al momento. */}
+      <TimeRangePickerModal
         visible={isTimeSlotModalVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setIsTimeSlotModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Agregar Horario</Text>
-            <Text style={styles.modalSubtitle}>
-              Ingrese el horario en formato HH:MM-HH:MM
-            </Text>
-            <Text style={styles.modalExample}>
-              Ejemplo: 10:00-12:00 o 14:30-16:30
-            </Text>
-
-            <TextInput
-              style={styles.modalInput}
-              placeholder="10:00-12:00"
-              placeholderTextColor={Colors.textLight}
-              value={newTimeSlot}
-              onChangeText={setNewTimeSlot}
-              maxLength={11}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-
-            <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalCancelButton]}
-                onPress={() => {
-                  setIsTimeSlotModalVisible(false);
-                  setNewTimeSlot('');
-                }}
-              >
-                <Text style={styles.modalCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalConfirmButton]}
-                onPress={() => {
-                  const timeSlotRegex = /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/;
-                  if (!newTimeSlot.trim()) {
-                    Alert.alert('Error', 'Por favor ingrese un horario');
-                    return;
-                  }
-                  if (!timeSlotRegex.test(newTimeSlot)) {
-                    Alert.alert('Error', 'Formato incorrecto. Use HH:MM-HH:MM (ejemplo: 10:00-12:00)');
-                    return;
-                  }
-                  if (actionData.timeSlots.includes(newTimeSlot)) {
-                    Alert.alert('Error', 'Este horario ya existe');
-                    return;
-                  }
-
-                  const timeSlots = [...actionData.timeSlots, newTimeSlot];
-                  updateData('timeSlots', timeSlots);
-                  setIsTimeSlotModalVisible(false);
-                  setNewTimeSlot('');
-                }}
-              >
-                <Text style={styles.modalConfirmText}>Agregar</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setIsTimeSlotModalVisible(false)}
+        existingRanges={actionData.timeSlots}
+        onSelect={(range: string) => {
+          updateData('timeSlots', [...actionData.timeSlots, range]);
+          setIsTimeSlotModalVisible(false);
+        }}
+      />
     </View>
   );
 }
@@ -2010,6 +2235,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 16,
+  },
+  // Botón "Eliminar" del editor (2026-12-04)
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 20,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.danger,
+    backgroundColor: 'transparent',
+  },
+  deleteButtonText: {
+    color: Colors.danger,
+    fontWeight: '700',
+    fontSize: 15,
   },
   reviewTypeIndicator: {
     flexDirection: 'row',

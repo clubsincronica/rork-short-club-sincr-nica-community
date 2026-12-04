@@ -29,7 +29,7 @@ import { useRouter } from 'expo-router';
 import { ConstellationBackground } from '@/components/ConstellationBackground';
 import { ProfilePriorityBoard } from '@/components/ProfilePriorityBoard';
 import { PriorityItemManager } from '@/components/PriorityItemManager';
-import { ProfilePriorityItem } from '@/types/user';
+import { ProfilePriorityItem, ServiceCategory } from '@/types/user';
 import { HostAttendanceDashboard } from '@/components/HostAttendanceDashboard';
 import { EventOrganizerDashboard } from '@/components/EventOrganizerDashboard';
 
@@ -146,24 +146,59 @@ export default function MiTableroScreen() {
       event && (String(event.providerId) === String(currentUser.id) || (event.provider && String(event.provider.id) === String(currentUser.id)))
     );
 
+    // 2.b. AGRUPAR SERIES RECURRENTES (2026-12-04).
+    //
+    // La recurrencia se MATERIALIZA en el backend: una fila de `events` por
+    // fecha. Si se listaran todas, el tablero mostraría N cards idénticas por
+    // cada serie. Se agrupa por la raíz de la serie:
+    //   · `parentEventId` vacío/null => es la RAÍZ.
+    //   · `parentEventId` con valor  => es una ocurrencia hija.
+    // y se muestra UNA sola card por serie (la raíz), con la cantidad de
+    // fechas. Editar o borrar la card afecta a toda la serie (el backend
+    // actualiza/borra la serie completa).
+    const eventSeries = new Map<string, { root: any; occurrences: any[] }>();
     userSafeEvents.forEach((event: any) => {
+      const rootId = String(event?.parentEventId ?? event?.id ?? '');
+      if (!rootId) return;
+      const entry = eventSeries.get(rootId);
+      if (entry) {
+        entry.occurrences.push(event);
+      } else {
+        eventSeries.set(rootId, { root: event, occurrences: [event] });
+      }
+    });
+
+    eventSeries.forEach(({ root, occurrences }) => {
+      const isRecurring = Boolean(root?.isRecurring) && occurrences.length > 1;
       offerings.push({
-        id: `event-${event.id}`,
+        id: `event-${root.id}`,
         type: 'event',
-        title: event.title || 'Evento sin título',
-        description: event.description || '',
-        price: event.price || 0,
-        image: event.image,
+        title: root.title || 'Evento sin título',
+        description: root.description || '',
+        price: root.price || 0,
+        image: root.image,
         priority: 1,
         isActive: true,
-        createdAt: event.createdAt || new Date().toISOString(),
+        createdAt: root.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        tags: [],
+        tags: root.tags || [],
         metadata: {
-          date: event.date,
-          startTime: event.startTime,
-          endTime: event.endTime,
-          location: event.location
+          date: root.date,
+          startTime: root.startTime,
+          endTime: root.endTime,
+          location: root.location,
+          // Serie recurrente: cuántas fechas tiene y cuál es la primera.
+          isRecurring,
+          occurrenceCount: occurrences.length,
+          firstDate: occurrences
+            .map((o: any) => o?.date)
+            .filter(Boolean)
+            .sort()[0],
+          lastDate: occurrences
+            .map((o: any) => o?.date)
+            .filter(Boolean)
+            .sort()
+            .slice(-1)[0],
         }
       });
     });
@@ -359,7 +394,9 @@ export default function MiTableroScreen() {
         // Si es un evento, también se agenda en el calendario.
         if (itemData.type === 'event' && itemData.eventDate && currentUser) {
           // Map category to calendar categories
-          const categoryMap: { [key: string]: string } = {
+          // (2026-12-04: tipado como `ServiceCategory` para que el objeto
+          // que se pasa a `addEvent` sea válido.)
+          const categoryMap: Record<string, ServiceCategory> = {
             'Talleres': 'yoga',
             'Ceremonias': 'spiritual-guidance',
             'Retiros': 'meditation',
@@ -436,6 +473,12 @@ export default function MiTableroScreen() {
       }
       if (metadata.date && metadata.startTime) {
         details += `\n📅 Fecha: ${formatDateAR(metadata.date)} a las ${metadata.startTime}`;
+      }
+      if (metadata.isRecurring && metadata.occurrenceCount) {
+        details += `\n🔁 Recurrente: ${metadata.occurrenceCount} fechas`;
+        if (metadata.firstDate && metadata.lastDate) {
+          details += `\n🗓️ ${formatDateAR(metadata.firstDate)} → ${formatDateAR(metadata.lastDate)}`;
+        }
       }
       if (metadata.maxParticipants) {
         details += `\n👥 Max participantes: ${metadata.maxParticipants}`;
@@ -641,21 +684,24 @@ export default function MiTableroScreen() {
         userId={currentUser?.id?.toString() || 'unknown'}
         onEventCreate={(event) => {
           // Handle event creation
+          // (2026-12-04: el `Event` del dashboard tiene otra forma
+          // (`time`, `capacity`, `attendees`...). Se traduce al shape de
+          // `CalendarEvent`; antes se pasaba el objeto crudo y el store
+          // mandaba campos que el backend no entiende.)
           addEvent({
-            id: event.id,
+            providerId: currentUser.id,
             title: event.title,
             description: event.description,
             date: event.date,
-            time: event.time,
+            startTime: event.time,
+            endTime: event.time,
             location: event.location,
-            category: event.category,
-            maxAttendees: event.capacity,
-            attendees: [],
-            reminders: [],
-            isRecurring: false,
-            recurrencePattern: 'none',
-            status: 'scheduled'
-          });
+            category: event.category as ServiceCategory,
+            maxParticipants: event.capacity,
+            currentParticipants: event.attendeeCount ?? 0,
+            price: event.price ?? 0,
+            tags: event.tags ?? [],
+          } as any);
           console.log('Event created:', event);
         }}
         onEventUpdate={(event) => {
