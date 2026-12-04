@@ -395,10 +395,22 @@ export default function CalendarScreen() {
           </View>
           {canManageThisEvent && (
             <View style={styles.eventActions}>
-              <TouchableOpacity onPress={() => openEventModal(item)}>
+              {/* Etiquetas de accesibilidad: el lector de pantalla tiene que
+                  poder decir qué hace cada botón ("Editar Travesía Sonora")
+                  y no "botón". Además permite verificar en los tests que el
+                  lápiz NO aparece sobre eventos ajenos. */}
+              <TouchableOpacity
+                onPress={() => openEventModal(item)}
+                accessibilityRole="button"
+                accessibilityLabel={`Editar ${item.title}`}
+              >
                 <Edit2 size={18} color={Colors.text} />
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => handleDeleteEvent(item.id)}>
+              <TouchableOpacity
+                onPress={() => handleDeleteEvent(item.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Eliminar ${item.title}`}
+              >
                 <Trash2 size={18} color={Colors.danger} />
               </TouchableOpacity>
             </View>
