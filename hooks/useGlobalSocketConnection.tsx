@@ -16,6 +16,13 @@ export function useGlobalSocketConnection() {
   const socketRef = useRef<ReturnType<typeof initSocket> | null>(null);
   const messageHandlerSet = useRef(false);
   const globalNotificationHandlerSet = useRef(false);
+  // El handler de `message:new` se registra UNA vez por socket, pero el
+  // usuario puede cambiar (logout/login) sin que se recree el socket. Antes
+  // el handler capturaba el `currentUser.id` del momento del montaje ⇒
+  // clasificaba los mensajes con el usuario viejo (margen invertido y
+  // mensajes ajenos). Ahora lee SIEMPRE el usuario actual.
+  const currentUserIdRef = useRef<string | number | null>(null);
+  currentUserIdRef.current = currentUser?.id ?? null;
 
   useEffect(() => {
     // Only initialize socket if user is logged in
@@ -37,7 +44,10 @@ export function useGlobalSocketConnection() {
             console.log('🔑 Auth token for socket:', token ? 'Found' : 'Not found');
           }
           socketRef.current = initSocket({
-            userId: currentUser.id,
+            // `initSocket` espera un número; `currentUser.id` puede venir
+            // como string de la API. El userId sólo se usa como dato de
+            // conexión (la autenticación real va por el token).
+            userId: Number(currentUser.id),
             token: token
           });
           const socket = socketRef.current;
@@ -53,13 +63,23 @@ export function useGlobalSocketConnection() {
           socket.on('connect_error', (error) => {
             console.error('🌐 Global socket connection error:', error);
           });
+          // Errores de envío de mensajes: se publican en el bus para que la
+          // pantalla de Mensajes los muestre (antes cada pantalla tomaba el
+          // socket al montarse y, si todavía no existía, se perdían).
+          socket.on('message:error', (data: any) => {
+            console.log('🌐 [GLOBAL] message:error:', data);
+            messageEventBus.emitError(data?.error || 'Error al enviar el mensaje.');
+          });
           // Set up SINGLE message handler that emits to event bus
           if (!messageHandlerSet.current) {
             socket.on('message:new', (message: any) => {
               console.log('🌐 [GLOBAL] Received message:new event:', message);
 
-              const isForMe = Number(message.receiver_id) === Number(currentUser.id);
-              const isSentByMe = Number(message.sender_id) === Number(currentUser.id);
+              const myId = currentUserIdRef.current;
+              if (myId == null) return;
+
+              const isForMe = Number(message.receiver_id) === Number(myId);
+              const isSentByMe = Number(message.sender_id) === Number(myId);
 
               if (isForMe && !isSentByMe) {
                 console.log('🌐 [GLOBAL] Message for current user - emitting to event bus');
@@ -80,12 +100,20 @@ export function useGlobalSocketConnection() {
             existingSocket.emit('user:join'); // server uses JWT-verified ID
           }
 
+          existingSocket.on('message:error', (data: any) => {
+            console.log('🌐 [GLOBAL] message:error:', data);
+            messageEventBus.emitError(data?.error || 'Error al enviar el mensaje.');
+          });
+
           if (!messageHandlerSet.current && existingSocket) {
             existingSocket.on('message:new', (message: any) => {
               console.log('🌐 [GLOBAL] Received message:new event:', message);
 
-              const isForMe = Number(message.receiver_id) === Number(currentUser.id);
-              const isSentByMe = Number(message.sender_id) === Number(currentUser.id);
+              const myId = currentUserIdRef.current;
+              if (myId == null) return;
+
+              const isForMe = Number(message.receiver_id) === Number(myId);
+              const isSentByMe = Number(message.sender_id) === Number(myId);
 
               if (isForMe && !isSentByMe) {
                 console.log('🌐 [GLOBAL] Message for current user - emitting to event bus');

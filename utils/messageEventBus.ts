@@ -10,9 +10,11 @@ interface MessageEvent {
 }
 
 type MessageHandler = (message: MessageEvent) => boolean | void; // Return true to stop propagation
+type ErrorHandler = (message: string) => void;
 
 class MessageEventBus {
   private listeners: MessageHandler[] = [];
+  private errorListeners: ErrorHandler[] = [];
 
   emitNewMessage(message: MessageEvent) {
     // Call handlers in order - if one returns true, stop propagation
@@ -32,6 +34,35 @@ class MessageEventBus {
       const index = this.listeners.indexOf(handler);
       if (index > -1) {
         this.listeners.splice(index, 1);
+      }
+    };
+  }
+
+  /**
+   * Errores de envío del socket (`message:error`).
+   *
+   * Antes cada pantalla que necesitara el error tomaba el socket con
+   * `getSocket()` al montarse: si el socket todavía no existía (o se
+   * recreaba), el handler nunca se registraba y el error se perdía en
+   * silencio. Ahora el socket global (que es quien lo crea) publica el
+   * error en el bus y todas las pantallas lo escuchan.
+   */
+  emitError(message: string) {
+    for (const handler of this.errorListeners) {
+      try {
+        handler(message);
+      } catch (e) {
+        console.warn('📬 [Event Bus] Error handler failed:', e);
+      }
+    }
+  }
+
+  onError(handler: ErrorHandler) {
+    this.errorListeners.push(handler);
+    return () => {
+      const index = this.errorListeners.indexOf(handler);
+      if (index > -1) {
+        this.errorListeners.splice(index, 1);
       }
     };
   }

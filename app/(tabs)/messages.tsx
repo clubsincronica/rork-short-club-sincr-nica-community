@@ -137,8 +137,31 @@ export default function MessagesScreen() {
           { auth: true }
         );
         const rows = Array.isArray(res?.messages) ? res.messages : [];
+
+        // El historial en prod tiene mensajes con `conversation_id` de otro
+        // chat (bug del socket: se guardaban con el id que mandaba el
+        // cliente). Se filtran los que no son de esta conversación para que
+        // no aparezcan mensajes ajenos en el chat.
+        //
+        // Para saber el otro participante no se usa el estado `conversations`
+        // (puede no estar cargado todavía): se deduce del propio mensaje.
+        // Regla: un mensaje es válido si va entre yo y el otro, y nunca
+        // sender === receiver (no se puede mandar un mensaje a sí mismo).
+        const me = Number(currentUserId);
+        const belongs = (row: any) => {
+          const sender = Number(row?.sender_id);
+          const receiver = Number(row?.receiver_id);
+          if (!Number.isFinite(sender) || !Number.isFinite(receiver)) return false;
+          if (sender === receiver) return false;
+          if (sender === me) return true;   //yo → otro
+          if (receiver === me) return true;  //otro → yo
+          return false;
+        };
+
+        const clean = rows.filter(belongs);
+
         setMessages(
-          rows.map((row) => ({
+          clean.map((row) => ({
             id: Number(row.id),
             conversation_id: Number(row.conversation_id),
             sender_id: Number(row.sender_id),
@@ -158,7 +181,7 @@ export default function MessagesScreen() {
         setMessagesLoading(false);
       }
     },
-    [markConversationRead, loadConversations]
+    [markConversationRead, loadConversations, currentUserId]
   );
 
   // Carga inicial de la lista de conversaciones.
@@ -225,18 +248,16 @@ export default function MessagesScreen() {
     return unsubscribe;
   }, [selectedId, loadConversations, markConversationRead]);
 
-  // Errores de envío del backend (message:error).
+  // Errores de envío del backend (message:error). Se escuchan por el bus:
+  // el socket global es quien lo crea y publica ahí el error. Antes esta
+  // pantalla tomaba el socket al montarse y, si todavía no existía, el
+  // handler nunca se registraba.
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-    const onError = (data: { error?: string }) => {
-      Alert.alert('No se pudo enviar', data?.error || 'Error al enviar el mensaje.');
-    };
-    socket.on('message:error', onError);
-    return () => {
-      socket.off('message:error', onError);
-    };
-  }, [selectedId]);
+    const unsubscribe = messageEventBus.onError((message) => {
+      Alert.alert('No se pudo enviar', message || 'Error al enviar el mensaje.');
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -259,22 +280,70 @@ export default function MessagesScreen() {
     const conversation = conversations.find((item) => item.id === selectedId);
     if (!text || !conversation || selectedId == null) return;
 
-    const socket = getSocket();
-    if (!socket || !socket.connected) {
-      Alert.alert(
-        'Sin conexión',
-        'No se pudo enviar el mensaje. Probá de nuevo cuando tengas conexión.'
-      );
-      return;
-    }
+    // El envío va por HTTP como camino PRINCIPAL: la respuesta trae el
+    // mensaje ya guardado, así que lo que "veo" al enviar es exactamente lo
+    // que quedó en la base. Antes el envío dependía sólo del socket y su
+    // eco: si el eco no volvía, el mensaje se perdía sin aviso ("algunos se
+    // mandan y otros no los veo"). El backend sigue emitiendo `message:new`
+    // por socket, así que el otro usuario lo recibe en vivo igual.
+    void sendViaHttp(conversation, text);
+  };
 
-    socket.emit('message:send', {
-      conversationId: selectedId,
-      receiverId: conversation.otherUserId,
-      text,
-    });
-    // El eco `message:new` por socket agrega el mensaje a la lista.
-    setDraft('');
+  /**
+   * Envío por HTTP. El backend valida que el usuario sea participante de la
+   * conversación y deriva el receptor del chat, así que no se puede mandar a
+   * una conversación ajena. Si falla por red (no por validación del
+   * servidor), se reintenta por socket como último recurso.
+   */
+  const sendViaHttp = async (conversation: Conversation, text: string) => {
+    try {
+      const res = await apiRequest<any>(
+        `/api/conversations/${conversation.id}/messages`,
+        { method: 'POST', auth: true, body: { text } }
+      );
+      const row = res?.message ?? res;
+      setMessages((prev) =>
+        prev.some((item) => item.id === Number(row?.id))
+          ? prev
+          : [
+              ...prev,
+              {
+                id: Number(row?.id),
+                conversation_id: Number(row?.conversation_id ?? conversation.id),
+                sender_id: Number(row?.sender_id ?? currentUserId),
+                receiver_id: Number(row?.receiver_id ?? conversation.otherUserId),
+                text: String(row?.text ?? text),
+                created_at: String(row?.created_at ?? new Date().toISOString()),
+              },
+            ]
+      );
+      setDraft('');
+      loadConversations();
+    } catch (error: any) {
+      // Fallback: si no hubo conexión (error de red "duro"), se reintenta por
+      // socket. NO se reintenta si el error vino del servidor (validación,
+      // 4xx/5xx) ni si fue un timeout: en esos casos el servidor pudo haber
+      // guardado el mensaje y un reintento lo duplicaría.
+      const socket = getSocket();
+      const status = error?.status;
+      const isTimeout = String(error?.message || '').includes('tardó demasiado');
+      const isHardNetworkError = (status === 0 || status == null) && !isTimeout;
+
+      if (socket?.connected && isHardNetworkError) {
+        socket.emit('message:send', {
+          conversationId: conversation.id,
+          receiverId: conversation.otherUserId,
+          text,
+        });
+        setDraft('');
+        return;
+      }
+
+      Alert.alert(
+        'No se pudo enviar',
+        error?.message || 'Error al enviar el mensaje.'
+      );
+    }
   };
 
   const filteredConversations = conversations.filter((conversation) => {
@@ -452,7 +521,11 @@ export default function MessagesScreen() {
               </Text>
             )}
             {messages.map((message) => {
-              const isMine = Number(message.sender_id) === currentUserId;
+              // "Mío" = el emisor soy yo. Se compara con `String(...)` en
+              // ambos lados (DNR 3: la API puede devolver el id como número y
+              // el usuario como string) ⇒ con `===` mixto los enviados caían
+              // del lado de los recibidos y el margen se invertía.
+              const isMine = String(message.sender_id) === String(currentUserId);
               return (
                 <View
                   key={message.id}
