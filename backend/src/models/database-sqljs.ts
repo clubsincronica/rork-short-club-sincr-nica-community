@@ -4,7 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import { CLUB_SUPERUSER_EMAILS } from '../config/club-admin';
 import { publicImageUrl, imageEndpointPath, isDataUriImage } from '../services/image-url';
-import { ensureServicesSchema } from '../db/schema-migrations';
+import { ensureServicesSchema, ensureEventsSchema } from '../db/schema-migrations';
+import { expandRecurrenceDates, normalizeDaysOfWeek } from '../utils/recurrence';
 
 // Helper function to convert row array to object (used by SQL.js)
 function rowToObject(columns: string[], values: any[]): any {
@@ -305,6 +306,12 @@ export async function initializeDatabase() {
       // `rating`/`review_count` -> 500 al crear un servicio. La migración es
       // idempotente, así que se puede llamar en cada arranque.
       await ensureServicesSchema((message) => console.log(message));
+
+      // Recurrencia de eventos (2026-12-04): `is_recurring`,
+      // `recurring_start_date`, `recurring_end_date`, `days_of_week` y
+      // `parent_event_id`. Antes el front mandaba esos campos y la tabla no
+      // los tenía -> se perdían en silencio.
+      await ensureEventsSchema((message) => console.log(message));
 
       await pgClient.query(`
         CREATE TABLE IF NOT EXISTS lodging (
@@ -1417,25 +1424,140 @@ export const lodgingQueries: any = usePostgres ? {
   deleteLodging: async (_id: number) => undefined,
 };
 
+/** Parsea un JSON que puede venir como texto (columnas TEXT) o como array. */
+function parseJsonArray(value: any): any[] {
+  if (value == null) return [];
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Mapea una fila de `events` (snake_case) al shape que usa la app.
+ *
+ * Además de lo de siempre, expone los campos de RECURRENCIA (2026-12-04):
+ * `isRecurring`, `recurringStartDate`, `recurringEndDate`, `daysOfWeek`
+ * (0-6, 0 = domingo) y `parentEventId` (NULL en la raíz de la serie).
+ */
+function mapEventRow(row: any): any {
+  return {
+    ...row,
+    providerId: row.provider_id,
+    startTime: row.start_time,
+    endTime: row.end_time,
+    isOnline: row.is_online,
+    maxParticipants: row.max_participants,
+    currentParticipants: row.current_participants,
+    tags: parseJsonArray(row.tags),
+    // La foto se guarda como data-URI; acá se expone como URL pública para
+    // que `GET /api/events` no devuelva todos los binarios.
+    image:
+      publicImageUrl('events', row.id, row.image) ??
+      (isDataUriImage(row.image) ? imageEndpointPath('events', row.id) : null),
+    meetingPoint: row.meeting_point,
+    includeLocationInEmail: row.include_location_in_email !== false,
+    isRecurring: Boolean(row.is_recurring),
+    recurringStartDate: row.recurring_start_date ?? null,
+    recurringEndDate: row.recurring_end_date ?? null,
+    daysOfWeek: parseJsonArray(row.days_of_week),
+    parentEventId: row.parent_event_id ?? null,
+  };
+}
+
+/**
+ * Inserta una fila de `events`.
+ *
+ * `parent_event_id` es NULL en la raíz de una serie y apunta a la raíz en
+ * cada ocurrencia materializada (ver `expandRecurrenceDates`).
+ */
+async function insertEventRow(row: any): Promise<number> {
+  const res = await pgClient.query(
+    `INSERT INTO events (
+      provider_id, title, description, category, start_time, end_time, date,
+      location, is_online, max_participants, current_participants, price, image, tags, status,
+      latitude, longitude, meeting_point, include_location_in_email,
+      is_recurring, recurring_start_date, recurring_end_date, days_of_week, parent_event_id
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+    RETURNING id`,
+    [
+      row.providerId, row.title, row.description, row.category, row.startTime, row.endTime, row.date,
+      row.location, row.isOnline, row.maxParticipants, row.currentParticipants ?? 0, row.price, row.image,
+      row.tags ? JSON.stringify(row.tags) : null, row.status ?? 'upcoming',
+      row.latitude ?? null, row.longitude ?? null, row.meetingPoint ?? null,
+      row.includeLocationInEmail === undefined ? true : row.includeLocationInEmail,
+      row.isRecurring ? true : false,
+      row.recurringStartDate ?? null, row.recurringEndDate ?? null,
+      row.daysOfWeek && row.daysOfWeek.length ? JSON.stringify(row.daysOfWeek) : null,
+      row.parentEventId ?? null,
+    ]
+  );
+  return res[0]?.id ?? 0;
+}
+
 // Event queries
 export const eventQueries = usePostgres ? {
+  /**
+   * Crea un evento. Si viene recurrente, MATERIALIZA la serie: una fila por
+   * fecha (la primera es la raíz, las demás la apuntan con `parent_event_id`).
+   *
+   * Materializar (en vez de una fila "serie") es lo que permite que la agenda,
+   * las reservas, el checkout y el tablero sigan funcionando sin cambios:
+   * cada ocurrencia es un evento normal con su propia fecha.
+   */
   createEvent: async (event: any) => {
-    const res = await pgClient.query(
-      `INSERT INTO events (
-        provider_id, title, description, category, start_time, end_time, date, 
-        location, is_online, max_participants, current_participants, price, image, tags, status,
-        latitude, longitude, meeting_point, include_location_in_email
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) 
-      RETURNING id`,
-      [
-        event.providerId, event.title, event.description, event.category, event.startTime, event.endTime, event.date,
-        event.location, event.isOnline, event.maxParticipants, event.currentParticipants, event.price, event.image,
-        JSON.stringify(event.tags), event.status,
-        event.latitude ?? null, event.longitude ?? null, event.meetingPoint ?? null,
-        event.includeLocationInEmail ?? true
-      ]
-    );
-    return { lastID: res[0]?.id ?? null };
+    const isRecurring = Boolean(event.isRecurring ?? event.is_recurring ?? false);
+    const daysOfWeek = normalizeDaysOfWeek(event.daysOfWeek ?? event.days_of_week);
+    const recurringStartDate =
+      event.recurringStartDate ?? event.recurring_start_date ?? event.date;
+    const recurringEndDate =
+      event.recurringEndDate ?? event.recurring_end_date ?? null;
+
+    if (!isRecurring) {
+      const id = await insertEventRow({
+        ...event,
+        isRecurring: false,
+        recurringStartDate: null,
+        recurringEndDate: null,
+        daysOfWeek: [],
+        parentEventId: null,
+      });
+      return { lastID: id };
+    }
+
+    const dates = expandRecurrenceDates({
+      startDate: recurringStartDate,
+      endDate: recurringEndDate,
+      daysOfWeek,
+    });
+
+    const rootId = await insertEventRow({
+      ...event,
+      date: dates[0],
+      isRecurring: true,
+      recurringStartDate,
+      recurringEndDate,
+      daysOfWeek,
+      parentEventId: null,
+    });
+
+    for (const date of dates.slice(1)) {
+      await insertEventRow({
+        ...event,
+        date,
+        isRecurring: true,
+        recurringStartDate,
+        recurringEndDate,
+        daysOfWeek,
+        parentEventId: rootId,
+      });
+    }
+
+    return { lastID: rootId, occurrenceCount: dates.length };
   },
 
   getEvents: async () => {
@@ -1446,27 +1568,9 @@ export const eventQueries = usePostgres ? {
       ORDER BY date ASC, start_time ASC
     `);
 
-    // Map snake_case to camelCase and parse tags
+    // Map snake_case to camelCase y parseo de tags/recurrencia.
     return rows.map((row: any) => ({
-      ...row,
-      providerId: row.provider_id,
-      startTime: row.start_time,
-      endTime: row.end_time,
-      isOnline: row.is_online,
-      maxParticipants: row.max_participants,
-      currentParticipants: row.current_participants,
-      tags: row.tags ? JSON.parse(row.tags) : [],
-      // La foto se guarda como data-URI; acá se expone como URL pública para
-      // que `GET /api/events` no devuelva todos los binarios.
-      // Si no hay `API_BASE_URL` se devuelve la RUTA relativa: antes se
-      // devolvía `null` y la foto se perdía en silencio (la columna estaba
-      // llena, pero la API no devolvía ninguna URL).
-      image:
-        publicImageUrl('events', row.id, row.image) ??
-        (isDataUriImage(row.image) ? imageEndpointPath('events', row.id) : null),
-      // Punto de encuentro (email de confirmación)
-      meetingPoint: row.meeting_point,
-      includeLocationInEmail: row.include_location_in_email !== false,
+      ...mapEventRow(row),
       provider: {
         id: row.provider_id,
         name: row.provider_name,
@@ -1487,21 +1591,7 @@ export const eventQueries = usePostgres ? {
     const rows = await pgClient.query(`
       SELECT * FROM events WHERE provider_id = $1 ORDER BY date ASC, start_time ASC
     `, [providerId]);
-    return rows.map((row: any) => ({
-      ...row,
-      providerId: row.provider_id,
-      startTime: row.start_time,
-      endTime: row.end_time,
-      isOnline: row.is_online,
-      maxParticipants: row.max_participants,
-      currentParticipants: row.current_participants,
-      tags: row.tags ? JSON.parse(row.tags) : [],
-      image:
-        publicImageUrl('events', row.id, row.image) ??
-        (isDataUriImage(row.image) ? imageEndpointPath('events', row.id) : null),
-      meetingPoint: row.meeting_point,
-      includeLocationInEmail: row.include_location_in_email !== false
-    }));
+    return rows.map((row: any) => mapEventRow(row));
   },
 
   getEventById: async (id: number) => {
@@ -1514,26 +1604,29 @@ export const eventQueries = usePostgres ? {
 
     if (!rows[0]) return null;
 
-    const row = rows[0];
-    return {
-      ...row,
-      providerId: row.provider_id,
-      startTime: row.start_time,
-      endTime: row.end_time,
-      isOnline: row.is_online,
-      maxParticipants: row.max_participants,
-      currentParticipants: row.current_participants,
-      tags: row.tags ? JSON.parse(row.tags) : [],
-      image:
-        publicImageUrl('events', row.id, row.image) ??
-        (isDataUriImage(row.image) ? imageEndpointPath('events', row.id) : null),
-      meetingPoint: row.meeting_point,
-      includeLocationInEmail: row.include_location_in_email !== false
-    };
+    return mapEventRow(rows[0]);
   },
 
+  /**
+   * Borra un evento.
+   *
+   * Si es parte de una serie recurrente, borra TODA la serie (la raíz y sus
+   * ocurrencias). Borrar sólo una fecha dejaría la serie a medias, que es lo
+   * que más confunde: la persona piensa que está borrando "el evento".
+   */
   deleteEvent: async (id: number) => {
-    await pgClient.query(`DELETE FROM events WHERE id = $1`, [id]);
+    const rows = await pgClient.query(
+      `SELECT id, parent_event_id FROM events WHERE id = $1`,
+      [id]
+    );
+    if (!rows[0]) return;
+    const rootId = rows[0].parent_event_id
+      ? Number(rows[0].parent_event_id)
+      : Number(rows[0].id);
+    await pgClient.query(
+      `DELETE FROM events WHERE id = $1 OR parent_event_id = $1`,
+      [rootId]
+    );
   },
 
   // Columna `image` en crudo (puede ser un data-URI). Para GET /:id/image,
@@ -1543,40 +1636,203 @@ export const eventQueries = usePostgres ? {
     return rows[0]?.image ?? null;
   },
 
+  /**
+   * Actualiza un evento.
+   *
+   * Con recurrencia (2026-12-04) hay 4 casos:
+   *  A) evento simple que sigue simple  -> UPDATE de la fila.
+   *  B) evento simple que pasa a serie -> se materializa la serie.
+   *  C) serie que sigue serie:
+   *     - si cambian fechas o días -> se RE-MATERIALIZA (se borran las hijas y
+   *       se recrean las ocurrencias);
+   *     - si no cambian              -> se actualiza toda la serie (raíz +
+   *       hijas) sin tocar las fechas de cada ocurrencia.
+   *  D) serie que deja de ser serie -> se borran las hijas y queda una fila.
+   */
   updateEvent: async (id: number, event: any) => {
-    // Only update fields that are provided
-    await pgClient.query(`
-      UPDATE events SET 
-        title = COALESCE($1, title),
-        description = COALESCE($2, description),
-        category = COALESCE($3, category),
-        start_time = COALESCE($4, start_time),
-        end_time = COALESCE($5, end_time),
-        date = COALESCE($6, date),
-        location = COALESCE($7, location),
-        is_online = COALESCE($8, is_online),
-        max_participants = COALESCE($9, max_participants),
-        price = COALESCE($10, price),
-        image = COALESCE($11, image),
-        tags = COALESCE($12, tags),
-        status = COALESCE($13, status),
-        latitude = COALESCE($14, latitude),
-        longitude = COALESCE($15, longitude),
-        meeting_point = COALESCE($16, meeting_point),
-        include_location_in_email = COALESCE($17, include_location_in_email),
-        updated_at = NOW()
-      WHERE id = $18
-    `, [
-      event.title, event.description, event.category, event.startTime, event.endTime, event.date,
-      event.location, event.isOnline, event.maxParticipants, event.price, event.image,
-      event.tags ? JSON.stringify(event.tags) : null, event.status,
-      event.latitude ?? null, event.longitude ?? null, event.meetingPoint ?? null,
-      // `includeLocationInEmail` es booleano y puede ser false con sentido:
-      // por eso NO se ignora cuando viene false/true explícito.
-      event.includeLocationInEmail === undefined ? null : event.includeLocationInEmail,
-      id
-    ]);
+    const rows = await pgClient.query(
+      `SELECT * FROM events WHERE id = $1`,
+      [id]
+    );
+    const current = rows[0];
+    if (!current) return;
+
+    const currentlyRecurring = Boolean(current.is_recurring);
+    const wantsRecurring =
+      event.isRecurring === undefined && event.is_recurring === undefined
+        ? currentlyRecurring
+        : Boolean(event.isRecurring ?? event.is_recurring);
+    const rootId = current.parent_event_id ? Number(current.parent_event_id) : Number(current.id);
+
+    /** Actualiza el contenido de un conjunto de filas (sin tocar la fecha). */
+    const updateContent = async (ids: number[], date: string | null = null) => {
+      if (!ids.length) return;
+      await pgClient.query(
+        `UPDATE events SET
+          title = COALESCE($1, title),
+          description = COALESCE($2, description),
+          category = COALESCE($3, category),
+          start_time = COALESCE($4, start_time),
+          end_time = COALESCE($5, end_time),
+          location = COALESCE($6, location),
+          is_online = COALESCE($7, is_online),
+          max_participants = COALESCE($8, max_participants),
+          price = COALESCE($9, price),
+          image = COALESCE($10, image),
+          tags = COALESCE($11, tags),
+          status = COALESCE($12, status),
+          latitude = COALESCE($13, latitude),
+          longitude = COALESCE($14, longitude),
+          meeting_point = COALESCE($15, meeting_point),
+          date = COALESCE($16, date),
+          include_location_in_email = COALESCE($17, include_location_in_email),
+          updated_at = NOW()
+        WHERE id = ANY($18)`,
+        [
+          event.title ?? null,
+          event.description ?? null,
+          event.category ?? null,
+          event.startTime ?? null,
+          event.endTime ?? null,
+          event.location ?? null,
+          event.isOnline ?? null,
+          event.maxParticipants ?? null,
+          event.price ?? null,
+          event.image ?? null,
+          event.tags ? JSON.stringify(event.tags) : null,
+          event.status ?? null,
+          event.latitude ?? null,
+          event.longitude ?? null,
+          event.meetingPoint ?? null,
+          date,
+          // `includeLocationInEmail` es booleano y puede ser false con sentido:
+          // por eso NO se ignora cuando viene false/true explícito.
+          event.includeLocationInEmail === undefined ? null : event.includeLocationInEmail,
+          ids,
+        ]
+      );
+    };
+
+    /** Fila base (con la imagen CRUDA, no la URL pública) para materializar hijas. */
+    const baseRow = (date: string, parentEventId: number | null, startDate: string, endDate: string | null, days: number[]) => ({
+      providerId: event.providerId ?? current.provider_id,
+      title: event.title ?? current.title,
+      description: event.description ?? current.description,
+      category: event.category ?? current.category,
+      startTime: event.startTime ?? current.start_time,
+      endTime: event.endTime ?? current.end_time,
+      date,
+      location: event.location ?? current.location,
+      isOnline: event.isOnline ?? current.is_online,
+      maxParticipants: event.maxParticipants ?? current.max_participants,
+      currentParticipants: 0,
+      price: event.price ?? current.price,
+      // OJO: `current.image` es el data-URI crudo (no la URL pública).
+      image: event.image ?? current.image,
+      tags: event.tags ?? parseJsonArray(current.tags),
+      status: event.status ?? current.status,
+      latitude: event.latitude ?? current.latitude,
+      longitude: event.longitude ?? current.longitude,
+      meetingPoint: event.meetingPoint ?? current.meeting_point,
+      includeLocationInEmail:
+        event.includeLocationInEmail === undefined
+          ? current.include_location_in_email !== false
+          : event.includeLocationInEmail,
+      isRecurring: true,
+      recurringStartDate: startDate,
+      recurringEndDate: endDate,
+      daysOfWeek: days,
+      parentEventId,
+    });
+
+    const setRecurrenceMeta = async (
+      targetId: number,
+      startDate: string | null,
+      endDate: string | null,
+      days: number[],
+      isRecurring: boolean,
+      parentEventId: number | null
+    ) => {
+      await pgClient.query(
+        `UPDATE events SET
+          is_recurring = $2,
+          recurring_start_date = $3,
+          recurring_end_date = $4,
+          days_of_week = $5,
+          parent_event_id = $6
+        WHERE id = $1`,
+        [
+          targetId,
+          isRecurring,
+          startDate,
+          endDate,
+          days.length ? JSON.stringify(days) : null,
+          parentEventId,
+        ]
+      );
+    };
+
+    // --- A) evento simple que sigue simple ---------------------------------
+    if (!currentlyRecurring && !wantsRecurring) {
+      await updateContent([Number(current.id)], event.date ?? null);
+      await setRecurrenceMeta(Number(current.id), null, null, [], false, null);
+      return;
+    }
+
+    const daysOfWeek = normalizeDaysOfWeek(
+      event.daysOfWeek ?? event.days_of_week ?? parseJsonArray(current.days_of_week)
+    );
+    const startDate =
+      event.recurringStartDate ?? event.recurring_start_date ?? current.recurring_start_date ?? current.date;
+    const endDate =
+      event.recurringEndDate ?? event.recurring_end_date ?? current.recurring_end_date ?? null;
+
+    // --- B) evento simple -> serie -----------------------------------------
+    if (!currentlyRecurring && wantsRecurring) {
+      const dates = expandRecurrenceDates({ startDate, endDate, daysOfWeek });
+      await updateContent([Number(current.id)], dates[0]);
+      await setRecurrenceMeta(Number(current.id), startDate, endDate, daysOfWeek, true, null);
+      for (const date of dates.slice(1)) {
+        await insertEventRow(baseRow(date, Number(current.id), startDate, endDate, daysOfWeek));
+      }
+      return;
+    }
+
+    // --- D) serie -> evento simple -----------------------------------------
+    if (currentlyRecurring && !wantsRecurring) {
+      await pgClient.query(`DELETE FROM events WHERE parent_event_id = $1`, [rootId]);
+      await updateContent([rootId], event.date ?? current.date);
+      await setRecurrenceMeta(rootId, null, null, [], false, null);
+      return;
+    }
+
+    // --- C) serie que sigue serie ------------------------------------------
+    const previousDays = normalizeDaysOfWeek(parseJsonArray(current.days_of_week));
+    const rangeChanged =
+      String(startDate) !== String(current.recurring_start_date ?? '') ||
+      String(endDate ?? '') !== String(current.recurring_end_date ?? '') ||
+      JSON.stringify(daysOfWeek) !== JSON.stringify(previousDays);
+
+    if (rangeChanged) {
+      // Re-materializar: las hijas viejas se van y se crean las nuevas.
+      await pgClient.query(`DELETE FROM events WHERE parent_event_id = $1`, [rootId]);
+      const dates = expandRecurrenceDates({ startDate, endDate, daysOfWeek });
+      await updateContent([rootId], dates[0]);
+      await setRecurrenceMeta(rootId, startDate, endDate, daysOfWeek, true, null);
+      for (const date of dates.slice(1)) {
+        await insertEventRow(baseRow(date, rootId, startDate, endDate, daysOfWeek));
+      }
+      return;
+    }
+
+    // Misma recurrencia: se actualiza toda la serie (cada una conserva su fecha).
+    const serieRows = await pgClient.query(
+      `SELECT id FROM events WHERE id = $1 OR parent_event_id = $1`,
+      [rootId]
+    );
+    await updateContent(serieRows.map((r: any) => Number(r.id)), null);
   }
+
 } : {
   // SQLite fallback (minimal implementation for compilation, but we are using Postgres)
   createEvent: (event: any) => { return { lastID: 0 }; },

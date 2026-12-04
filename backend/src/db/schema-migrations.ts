@@ -35,6 +35,47 @@ export const SERVICES_SCHEMA_COLUMNS: Array<{ name: string; ddl: string }> = [
 ];
 
 /**
+ * Columnas de `events` para la RECURRENCIA (2026-12-04).
+ *
+ * Antes, `create-action` ofrecía "evento recurrente" (fechas + días) y el
+ * `addEvent` del front mandaba los campos... pero la tabla `events` no los
+ * tenía ⇒ se perdían en silencio y los recurrentes NO funcionaban.
+ *
+ * `days_of_week` guarda JSON con 0-6 (0 = domingo, como
+ * `services.schedule.dayOfWeek`). `parent_event_id` es NULL en la raíz de la
+ * serie y apunta a la raíz en cada ocurrencia materializada.
+ */
+export const EVENTS_SCHEMA_COLUMNS: Array<{ name: string; ddl: string }> = [
+  { name: 'is_recurring', ddl: 'ALTER TABLE events ADD COLUMN IF NOT EXISTS is_recurring BOOLEAN DEFAULT false' },
+  { name: 'recurring_start_date', ddl: 'ALTER TABLE events ADD COLUMN IF NOT EXISTS recurring_start_date TEXT' },
+  { name: 'recurring_end_date', ddl: 'ALTER TABLE events ADD COLUMN IF NOT EXISTS recurring_end_date TEXT' },
+  { name: 'days_of_week', ddl: 'ALTER TABLE events ADD COLUMN IF NOT EXISTS days_of_week TEXT' },
+  { name: 'parent_event_id', ddl: 'ALTER TABLE events ADD COLUMN IF NOT EXISTS parent_event_id INTEGER' },
+];
+
+/**
+ * Asegura que la tabla `events` tenga las columnas de recurrencia.
+ * Idempotente. No hace nada si `DATABASE_URL` no está (modo SQLite/dev).
+ */
+export async function ensureEventsSchema(
+  log?: (message: string) => void
+): Promise<string[]> {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) return [];
+
+  // require perezoso: en modo SQLite (dev) no hay pool de Postgres.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const pg = require('./postgres-client');
+
+  for (const column of EVENTS_SCHEMA_COLUMNS) {
+    await pg.query(column.ddl);
+    log?.(`[migrate:events] columna lista: ${column.name}`);
+  }
+
+  return EVENTS_SCHEMA_COLUMNS.map((c) => c.name);
+}
+
+/**
  * Asegura que la tabla `services` tenga todas las columnas que usa el código.
  * Idempotente. No hace nada si `DATABASE_URL` no está (modo SQLite/dev).
  *

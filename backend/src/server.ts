@@ -112,6 +112,7 @@ app.use('/api/lodging', lodgingRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/payments', paymentsRoutes);
 app.use('/api/oauth/mp', oauthMpRoutes);
+app.use('/api/settings', require('./routes/settings').default);
 app.use('/api/admin', require('./routes/admin').default);
 
 // Health check
