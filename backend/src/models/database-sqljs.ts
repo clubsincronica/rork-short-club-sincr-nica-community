@@ -958,7 +958,11 @@ export const conversationQueries = usePostgres ? {
   },
 
   getConversation: async (user1Id: number, user2Id: number) => {
-    const rows = await pgClient.query(`SELECT * FROM conversations WHERE (participant1_id = $1 AND participant2_id = $2) OR (participant1_id = $2 AND participant2_id = $1) LIMIT 1`, [user1Id, user2Id]);
+    // `ORDER BY id` para que, si hay conversaciones duplicadas del mismo par
+    // (dato histórico), se use SIEMPRE la más antigua: es la que tiene el
+    // historial de mensajes. Sin ORDER BY, Postgres devolvía una al azar y
+    // los mensajes se repartían entre chats distintos.
+    const rows = await pgClient.query(`SELECT * FROM conversations WHERE (participant1_id = $1 AND participant2_id = $2) OR (participant1_id = $2 AND participant2_id = $1) ORDER BY id ASC LIMIT 1`, [user1Id, user2Id]);
     return rows[0] ?? null;
   },
 

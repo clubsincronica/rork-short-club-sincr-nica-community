@@ -20,6 +20,7 @@ import { initializeDatabase, messageQueries, conversationQueries, getDb, mergeDu
 import { validateEnvironment, isProduction, getJWTSecret } from './config/env';
 import { apiLimiter } from './middleware/rateLimiter';
 import { getAllowedOrigins, isOriginAllowed } from './config/cors';
+import { setIO } from './socket-instance';
 
 // Validate environment variables before starting server
 try {
@@ -70,6 +71,9 @@ const io = new Server(httpServer, {
   allowEIO3: true,
   path: '/socket.io/'
 });
+// Las rutas HTTP (p.ej. el envío de mensajes por HTTP) necesitan emitir
+// eventos de socket. Se registra la instancia para que puedan obtenerla.
+setIO(io);
 
 // Trust proxy - required for Railway and other reverse proxies
 // This allows express-rate-limit to correctly identify users via X-Forwarded-For
@@ -346,32 +350,41 @@ io.on('connection', (socket) => {
         return;
       }
 
-      let finalConversationId = conversationId;
+      let finalConversationId = Number(conversationId) || 0;
+      // Receptor final: por defecto el que manda el cliente, pero si la
+      // conversación es válida se deriva del chat (el otro participante).
+      let finalReceiverId = Number(receiverId);
 
-      // If conversationId is provided, verify user belongs to it
-      if (conversationId && conversationId > 0) {
-        // We need to implement getConversationById in conversationQueries if it doesn't exist
-        // For now, let's verify by fetching the conversation between these two users
-        // and checking if the ID matches.
+      // Si conversationId viene informado, la CONVERSACIÓN es la fuente de
+      // verdad: verificamos que el usuario autenticado sea participante y
+      // derivamos el receptor del propio chat.
+      //
+      // Antes se usaba el `receiverId` del cliente sin validarlo: si no
+      // encontraba conversación con ese par sólo avisaba y SEGUÍA ADELANTE
+      // con el `conversationId` del cliente ⇒ el mensaje se guardaba en un
+      // chat ajeno ("lo mandé pero no lo veo") y podía quedar con
+      // sender_id = receiver_id (mensajes que parecían propios y no lo eran).
+      if (finalConversationId > 0) {
+        const conversationById: any = await conversationQueries.getConversationById(finalConversationId);
 
-        // Better approach: Check if sender is part of this specific conversation
-        // Since we might not have getConversationById exposed yet, we'll verify the intent:
-        // Does a conversation exist between sender and receiver with this ID?
-
-        const conversation: any = await conversationQueries.getConversation(senderId, receiverId);
-
-        if (!conversation) {
-          // Client sent a conversationID but no conversation exists between these users?
-          // This implies they might be trying to send to a conversation they are not part of,
-          // OR the conversation ID is for a different pair of users.
-          console.warn(`⚠️ User ${senderId} tried to send to conversation ${conversationId} with ${receiverId} but no direct conversation found.`);
-          // We will treat this as a new conversation or error checks
-        } else if (Number(conversation.id) !== Number(conversationId)) {
-          console.warn(`⚠️ User ${senderId} tried to send to conversation ${conversationId} but their conversation with ${receiverId} is ${conversation.id}`);
-          // Force use of the correct conversation ID
-          finalConversationId = conversation.id;
+        if (!conversationById) {
+          socket.emit('message:error', { error: 'La conversación ya no existe' });
+          return;
         }
-        // If matches, we are good.
+
+        const p1 = Number(conversationById.participant1_id);
+        const p2 = Number(conversationById.participant2_id);
+
+        if (p1 !== senderId && p2 !== senderId) {
+          console.warn(`⚠️ User ${senderId} tried to send to conversation ${conversationId} where he is not a participant.`);
+          socket.emit('message:error', { error: 'No perteneces a esta conversación' });
+          return;
+        }
+
+        // El receptor es el otro participante de la conversación, NO el que
+        // manda el cliente.
+        finalConversationId = conversationById.id;
+        finalReceiverId = p1 === senderId ? p2 : p1;
       }
 
       // If conversationId is 0 or missing, create or get conversation
@@ -386,10 +399,14 @@ io.on('connection', (socket) => {
 
           const result = await conversationQueries.createConversation(participant1, participant2);
           finalConversationId = result.lastID;
+          finalReceiverId = participant2 === senderId ? participant1 : participant2;
 
           console.log(`✅ Created conversation ID ${finalConversationId} between users ${participant1} and ${participant2}`);
         } else {
           finalConversationId = conversation.id;
+          finalReceiverId = Number(conversation.participant1_id) === senderId
+            ? Number(conversation.participant2_id)
+            : Number(conversation.participant1_id);
           console.log(`♻️  Using existing conversation ${finalConversationId} between users ${senderId} and ${receiverId}`);
         }
       }
@@ -400,8 +417,15 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // El emisor y el receptor no pueden ser la misma persona: un mensaje
+      // "a sí mismo" se veía como enviado en cualquier conversación.
+      if (!finalReceiverId || finalReceiverId === senderId) {
+        socket.emit('message:error', { error: 'No se pudo determinar el destinatario' });
+        return;
+      }
+
       // Save message to database
-      const result = await messageQueries.createMessage(finalConversationId, senderId, receiverId, text);
+      const result = await messageQueries.createMessage(finalConversationId, senderId, finalReceiverId, text);
       console.log('💾 Message saved, result:', result);
 
       // Update conversation timestamp
@@ -421,13 +445,13 @@ io.on('connection', (socket) => {
       // Emit to both sender and receiver
       console.log(`📤 Emitting message:new to user:${senderId}`);
       io.to(`user:${senderId}`).emit('message:new', message);
-      console.log(`📤 Emitting message:new to user:${receiverId}`);
-      io.to(`user:${receiverId}`).emit('message:new', message);
+      console.log(`📤 Emitting message:new to user:${finalReceiverId}`);
+      io.to(`user:${finalReceiverId}`).emit('message:new', message);
 
-      console.log(`✅ Message sent: ${senderId} -> ${receiverId} (conversation ${finalConversationId})`);
+      console.log(`✅ Message sent: ${senderId} -> ${finalReceiverId} (conversation ${finalConversationId})`);
       console.log(`📊 Socket rooms status:`);
       console.log(`   - user:${senderId} room has ${io.sockets.adapter.rooms.get(`user:${senderId}`)?.size || 0} clients`);
-      console.log(`   - user:${receiverId} room has ${io.sockets.adapter.rooms.get(`user:${receiverId}`)?.size || 0} clients`);
+      console.log(`   - user:${finalReceiverId} room has ${io.sockets.adapter.rooms.get(`user:${finalReceiverId}`)?.size || 0} clients`);
     } catch (error) {
       console.error('❌ Message send error:', error);
       socket.emit('message:error', { error: 'Failed to send message' });
@@ -444,12 +468,11 @@ io.on('connection', (socket) => {
       let conversation: any = await conversationQueries.getConversation(user1Id, user2Id);
 
       if (!conversation) {
-        // Create new conversation
-        const result = await conversationQueries.createConversation(
-          Math.min(user1Id, user2Id),
-          Math.max(user1Id, user2Id)
-        );
-        conversation = { id: result.lastID, participant1_id: user1Id, participant2_id: user2Id };
+        // Create new conversation (participantes normalizados min/max).
+        const participant1 = Math.min(user1Id, user2Id);
+        const participant2 = Math.max(user1Id, user2Id);
+        const result = await conversationQueries.createConversation(participant1, participant2);
+        conversation = { id: result.lastID, participant1_id: participant1, participant2_id: participant2 };
       }
 
       // Emit to both users
