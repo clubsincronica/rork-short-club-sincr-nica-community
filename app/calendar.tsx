@@ -42,7 +42,7 @@ import { useCalendar, useEventsForDate } from '@/hooks/calendar-store';
 import { useUser } from '@/hooks/user-store';
 import { Colors, Gradients } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
-import { formatDateAR } from '@/utils/date';
+import { formatDateAR, MONTHS_ES } from '@/utils/date';
 import { DateField } from '@/components/DateField';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CalendarEvent, ServiceCategory } from '@/types/user';
@@ -337,6 +337,12 @@ export default function CalendarScreen() {
           !isCurrentMonth && styles.calendarDayOtherMonth,
         ]}
         onPress={() => setSelectedDate(date)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isSelected }}
+        // Nombre accesible del día (igual que el selector de fecha): sin esto
+        // el lector de pantalla decía sólo el número y no se podía saber qué
+        // día se está eligiendo.
+        accessibilityLabel={`${date.getDate()} de ${MONTHS_ES[date.getMonth()]} de ${date.getFullYear()}`}
       >
         <Text
           style={[

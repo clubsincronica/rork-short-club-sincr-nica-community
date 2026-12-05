@@ -85,6 +85,22 @@ export function rangesOverlap(a: string, b: string): boolean {
 
 const ITEM_HEIGHT = 44;
 
+/**
+ * Cuántas filas se ven a la vez en cada rueda.
+ *
+ * IMPORTANTE: el `ScrollView` de la rueda necesita un alto FIJO. Sin él, el
+ * scroll grows hasta la altura de su contenido (24 horas × 44 px ≈ 1056 px) y
+ * el modal queda más alto que la pantalla: como la hoja está pegada abajo
+ * (`justifyContent: 'flex-end'`), la parte de ARRIBA (el título, el preview y
+ * las primeras filas de cada rueda) queda FUERA de la vista y no se puede
+ * alcanzar => los minutos "00".."20" quedaban inalcanzables.
+ *
+ * Con 5 filas (220 px) el modal entra en cualquier teléfono y la rueda hace
+ * scroll interno con snap.
+ */
+const VISIBLE_ITEMS = 5;
+const WHEEL_HEIGHT = ITEM_HEIGHT * VISIBLE_ITEMS;
+
 type TimeWheelProps = {
   hour: string;
   minute: string;
@@ -134,6 +150,7 @@ export function TimeWheel({
       <Text style={styles.columnLabel}>{label}</Text>
       <ScrollView
         ref={scrollRef}
+        style={styles.wheel}
         showsVerticalScrollIndicator={false}
         snapToInterval={ITEM_HEIGHT}
         decelerationRate="fast"
@@ -432,6 +449,10 @@ const styles = StyleSheet.create({
   },
   columnContent: {
     paddingVertical: ITEM_HEIGHT,
+  },
+  wheel: {
+    // Alto fijo: 5 filas visibles, el resto se alcanza deslizando.
+    height: WHEEL_HEIGHT,
   },
   item: {
     height: ITEM_HEIGHT,

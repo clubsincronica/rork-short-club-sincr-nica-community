@@ -94,6 +94,14 @@ export function ProfilePriorityBoard({
                 {safeDate && (
                   <Text style={styles.itemDate}>📅 {safeDate}</Text>
                 )}
+                {/* Serie recurrente (2026-12-04): en el tablero la serie es
+                    UNA sola card, así que hay que decir cuántas fechas tiene
+                    (antes ese dato sólo aparecía al abrir el detalle). */}
+                {item.metadata?.isRecurring && item.metadata?.occurrenceCount ? (
+                  <Text style={styles.itemRecurrence}>
+                    🔁 Recurrente · {item.metadata.occurrenceCount} fechas
+                  </Text>
+                ) : null}
                 <Text style={styles.itemType}>{safeType}</Text>
                 {safePrice && (
                   <Text style={styles.itemPrice}>${safePrice}</Text>
@@ -186,6 +194,12 @@ const styles = StyleSheet.create({
     color: Colors.successText,
     marginBottom: 8,
     fontWeight: '500'
+  },
+  itemRecurrence: {
+    fontSize: 12,
+    color: Colors.textLight,
+    marginBottom: 8,
+    fontWeight: '600'
   },
   itemPrice: {
     fontSize: 16,
