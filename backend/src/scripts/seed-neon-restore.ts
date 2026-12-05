@@ -37,6 +37,7 @@ import path from 'path';
 import bcrypt from 'bcrypt';
 import { initializeDatabase } from '../models/database-sqljs';
 import { query } from '../db/postgres-client';
+import { isPublicImageUrl } from '../services/image-url';
 
 /** Host de la base NUEVA (proyecto dark-cell-70503519). */
 const NEW_NEON_HOST = 'ep-broad-grass-be68mw8b-pooler';
@@ -323,9 +324,21 @@ async function main(): Promise<void> {
     );
   }
 
+  // Si la foto del #26 ya está en el CDN (URL http(s)), NO se vuelve a
+  // guardar como data-URI: re-sembrar no debe devolver la imagen a Neon
+  // (DNR 87/DNR 92 — la foto en la base es lo que quema la cuota).
+  const currentEvent26 = (await query(
+    `SELECT image FROM events WHERE id = 26`
+  )) as Array<{ image: string | null }>;
+  const existingImage = currentEvent26[0]?.image ?? null;
+  const keepExternalImage = isPublicImageUrl(existingImage);
+  if (keepExternalImage) {
+    console.log(`[seed] evento #26 ya tiene la foto en el CDN: ${existingImage}`);
+  }
+
   for (const ev of EVENTS) {
     const row: Record<string, unknown> = { ...ev };
-    if (ev.id === 26) row.image = event26Image;
+    if (ev.id === 26) row.image = keepExternalImage ? existingImage : event26Image;
     else row.image = null;
     await upsert('events', row);
     console.log(

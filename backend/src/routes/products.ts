@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { productQueries } from '../models/database-sqljs';
 import { authenticateJWT } from '../middleware/security';
 import { isPublicImageUrl, storedImageBytes, requestOrigin, absoluteImageUrl } from '../services/image-url';
+import { externalizeImageList } from '../services/cloudinary';
 
 const router = Router();
 
@@ -89,10 +90,19 @@ router.get('/:id/image/:index', async (req, res) => {
 // Create product
 router.post('/', authenticateJWT, async (req: any, res) => {
     try {
-        const result = await productQueries.createProduct({
+        const payload: any = {
             ...req.body,
             providerId: req.user.userId
-        });
+        };
+        // Las fotos van al CDN de Cloudinary (si está configurado): la base
+        // guarda sólo las URLs y las imágenes NO salen de Neon (DNR 87/DNR 92).
+        if (Array.isArray(payload.images)) {
+            payload.images = await externalizeImageList(payload.images, {
+                kind: 'product',
+                folder: 'club/products'
+            });
+        }
+        const result = await productQueries.createProduct(payload);
         res.status(201).json({ id: result.lastID, message: 'Product created successfully' });
     } catch (error: any) {
         res.status(500).json({ error: error.message });
@@ -111,7 +121,16 @@ router.put('/:id', authenticateJWT, async (req: any, res) => {
             return res.status(403).json({ error: 'Forbidden: You do not own this product' });
         }
 
-        await productQueries.updateProduct(id, req.body);
+        const payload: any = { ...req.body };
+        // Fotos nuevas ⇒ al CDN de Cloudinary (si está configurado).
+        if (Array.isArray(payload.images)) {
+            payload.images = await externalizeImageList(payload.images, {
+                kind: 'product',
+                folder: 'club/products'
+            });
+        }
+
+        await productQueries.updateProduct(id, payload);
         res.json({ message: 'Product updated successfully' });
     } catch (error: any) {
         res.status(500).json({ error: error.message });

@@ -4,6 +4,7 @@ import { eventQueries } from '../models/database-sqljs';
 import { authenticateJWT } from '../middleware/security';
 import { resolveCurrentRole } from '../middleware/roles';
 import { isPublicImageUrl, storedImageBytes, requestOrigin, absoluteImageUrl } from '../services/image-url';
+import { externalizeImage } from '../services/cloudinary';
 import { getCachedImage, setCachedImage, invalidateImageCache } from '../services/image-cache';
 import { geocodeAddress } from '../services/geocode';
 
@@ -71,6 +72,15 @@ router.post(
                 ...req.body,
                 providerId: req.user.userId
             });
+
+            // La foto va al CDN de Cloudinary (si está configurado): la base
+            // guarda sólo la URL y la imagen NO sale de Neon (DNR 87/DNR 92).
+            if (eventData.image !== undefined) {
+                eventData.image = await externalizeImage(eventData.image, {
+                    kind: 'event',
+                    folder: 'club/events'
+                });
+            }
 
             const result = await eventQueries.createEvent(eventData);
             invalidateImageCache();
@@ -193,6 +203,17 @@ router.put('/:id', authenticateJWT, async (req: any, res: express.Response) => {
                 const coords = await geocodeAddress(req.body.location);
                 payload = coords ? { ...req.body, ...coords } : req.body;
             }
+        }
+
+        // Foto nueva ⇒ al CDN de Cloudinary (si está configurado).
+        if (payload.image !== undefined) {
+            payload = {
+                ...payload,
+                image: await externalizeImage(payload.image, {
+                    kind: 'event',
+                    folder: 'club/events'
+                })
+            };
         }
 
         await eventQueries.updateEvent(id, payload);

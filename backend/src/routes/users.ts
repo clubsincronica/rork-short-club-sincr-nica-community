@@ -21,6 +21,7 @@ import {
 } from '../middleware/validation';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
+import { externalizeImage } from '../services/cloudinary';
 import { toPublicUser } from '../utils/public-user';
 
 const router = express.Router();
@@ -72,11 +73,16 @@ router.post('/auth', authLimiter, validateAuth, handleValidationErrors, async (r
       }
       // Create new user (even if password is blank)
       const passwordHash = password ? await bcrypt.hash(password, 10) : '';
+      // Avatar al CDN de Cloudinary (si está configurado): la base guarda
+      // sólo la URL y la foto de perfil NO sale de Neon (DNR 87/DNR 92).
+      const avatarUrl = avatar
+        ? await externalizeImage(avatar, { kind: 'avatar', folder: 'club/avatars' })
+        : undefined;
       const result = await userQueries.createUser(
         email,
         passwordHash || null,
         name || 'User',
-        avatar || undefined,
+        (avatarUrl as string) || undefined,
         bio || undefined,
         location || undefined,
         latitude || undefined,
@@ -177,10 +183,15 @@ router.put('/users/:id', strictLimiter, validateUserId, validateUpdateUser, hand
   try {
     const userId = parseIntSafe(req.params.id, 'user ID');
     const { name, avatar, bio, location, latitude, longitude, phone, website, interests, services, isHost } = req.body;
+    // Avatar al CDN de Cloudinary (si está configurado).
+    const avatarUrl =
+      avatar === undefined
+        ? undefined
+        : await externalizeImage(avatar, { kind: 'avatar', folder: 'club/avatars' });
     await userQueries.updateUser(
       userId,
       name,
-      avatar,
+      avatarUrl as string | undefined,
       bio,
       location,
       latitude,

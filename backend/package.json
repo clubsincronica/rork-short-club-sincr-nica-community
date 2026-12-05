@@ -21,6 +21,7 @@
     "migrate:services": "npm run build && node dist/scripts/migrate-services-schema.js",
     "migrate:events": "npm run build && node dist/scripts/migrate-add-event-recurrence.js",
     "seed:neon": "npm run build && node dist/scripts/seed-neon-restore.js",
+    "migrate:images:cdn": "npm run build && node dist/scripts/migrate-images-to-cloudinary.js",
     "create:superuser": "npx ts-node src/scripts/create-superuser.ts",
     "test": "jest",
     "test:watch": "jest --watch",
