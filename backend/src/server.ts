@@ -528,18 +528,25 @@ io.on('connection', (socket) => {
 const PORT = process.env.PORT || 3001;
 const HOST = '0.0.0.0'; // Always listen on all interfaces for Railway
 
-// Initialize database then start server
-initializeDatabase().then(async () => {
-  console.log('✅ Database ready for connections');
-  if (mergeDuplicateConversations) {
-    await mergeDuplicateConversations();
-  }
-
+/**
+ * Levanta el servidor HTTP.
+ *
+ * Se separa del arranque de la base para poder levantarlo **aunque la base
+ * no esté disponible**: el 2026-12-04 la cuota de Neon se agotó y el backend
+ * entraba en crash-loop (`process.exit(1)` al no poder inicializar la DB),
+ * con lo cual caían hasta `/health` y el servicio quedaba muerto hasta el
+ * próximo deploy.
+ *
+ * Con la base caída, las rutas que la usan devuelven 500 (con el mensaje
+ * real) y, en cuanto la base vuelve, el servicio se recupera solo, sin
+ * redeploy.
+ */
+const startServer = () => {
   httpServer.listen({
     port: PORT,
-    host: '0.0.0.0'
+    host: HOST
   }, () => {
-    console.log(`🚀 Server running on http://0.0.0.0:${PORT}`);
+    console.log(`🚀 Server running on http://${HOST}:${PORT}`);
     console.log(`📡 WebSocket ready for real-time messaging`);
     console.log(`💾 Database: ${process.env.DATABASE_PATH || 'clubsincronica.db'}`);
 
@@ -548,10 +555,25 @@ initializeDatabase().then(async () => {
       // Heartbeat to keep process alive
     }, 1000);
   });
-}).catch(err => {
-  console.error('❌ Database initialization failed:', err);
-  process.exit(1);
-});
+};
+
+// Initialize database then start server
+initializeDatabase()
+  .then(async () => {
+    console.log('✅ Database ready for connections');
+    if (mergeDuplicateConversations) {
+      await mergeDuplicateConversations();
+    }
+    startServer();
+  })
+  .catch((err) => {
+    console.error('❌ Database initialization failed:', err?.message || err);
+    console.warn(
+      '⚠️  La base no está disponible: el servidor se levanta igual y las rutas ' +
+      'que dependen de la base devuelven 500 hasta que vuelva (no hay crash-loop).'
+    );
+    startServer();
+  });
 
 // Handle uncaught errors
 process.on('unhandledRejection', (reason, promise) => {
