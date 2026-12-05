@@ -26,6 +26,10 @@ jest.mock('../middleware/security', () => ({
 const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0xff, 0xd9]);
 const JPEG_DATA_URI = `data:image/jpeg;base64,${JPEG_BYTES.toString('base64')}`;
 
+// La caché en memoria del endpoint vive entre tests: hay que vaciarla en
+// cada beforeEach para que un HIT de un test anterior no contamine el siguiente.
+const { invalidateImageCache } = require('../services/image-cache');
+
 function makeRes() {
   const res: any = {};
   res.status = jest.fn().mockReturnValue(res);
@@ -57,6 +61,7 @@ async function callImageRoute(params: Record<string, string>) {
 beforeEach(() => {
   mockGetImage.mockReset();
   mockGetEvents.mockReset();
+  invalidateImageCache();
   process.env.API_BASE_URL = 'https://clubsincronica-backend.onrender.com';
 });
 
@@ -111,5 +116,75 @@ describe('GET /api/events/:id/image', () => {
 
     expect(res.status).toHaveBeenCalledWith(400);
     expect(mockGetImage).not.toHaveBeenCalled();
+  });
+});
+
+describe('caché en memoria del endpoint (DNR 87)', () => {
+  it('la segunda petición sirve HIT sin volver a tocar la base', async () => {
+    mockGetImage.mockResolvedValue(JPEG_DATA_URI);
+
+    const first = await callImageRoute({ id: '77' });
+    const second = await callImageRoute({ id: '77' });
+
+    expect(first.headers['X-Image-Cache']).toBe('MISS');
+    expect(second.headers['X-Image-Cache']).toBe('HIT');
+    expect(mockGetImage).toHaveBeenCalledTimes(1);
+    expect(first.send).toHaveBeenCalledWith(JPEG_BYTES);
+    expect(second.send).toHaveBeenCalledWith(JPEG_BYTES);
+    expect(second.headers['Content-Type']).toBe('image/jpeg');
+    expect(second.headers['Cache-Control']).toBe('public, max-age=86400');
+  });
+
+  it('ids distintos tienen entradas distintas', async () => {
+    mockGetImage.mockResolvedValue(JPEG_DATA_URI);
+
+    await callImageRoute({ id: '1' });
+    await callImageRoute({ id: '2' });
+
+    expect(mockGetImage).toHaveBeenCalledTimes(2);
+  });
+
+  it('no cachea 404 (una imagen recién agregada se ve al toque)', async () => {
+    mockGetImage.mockResolvedValue(null);
+    const missing = await callImageRoute({ id: '9' });
+    expect(missing.status).toHaveBeenCalledWith(404);
+
+    mockGetImage.mockResolvedValue(JPEG_DATA_URI);
+    const now = await callImageRoute({ id: '9' });
+    expect(now.headers['X-Image-Cache']).toBe('MISS');
+    expect(mockGetImage).toHaveBeenCalledTimes(2);
+  });
+
+  it('al editar el evento (PUT /:id) la caché se invalida', async () => {
+    mockGetImage.mockResolvedValue(JPEG_DATA_URI);
+    await callImageRoute({ id: '42' });
+    expect(mockGetImage).toHaveBeenCalledTimes(1);
+
+    // PUT /:id — el handler limpia la caché tras updateEvent.
+    mockGetEvents.mockResolvedValue([{ id: 42, provider_id: 1, location: 'Lotus' }]);
+    const mod = require('../routes/events');
+    const router = mod.default || mod.router;
+    const putLayer = router.stack.find(
+      (l: any) => l.route?.path === '/:id' && l.route.methods.put
+    );
+    if (!putLayer) throw new Error('route PUT /:id not found');
+    const layers = putLayer.route.stack;
+    const handler = layers[layers.length - 1].handle;
+    const req: any = {
+      params: { id: '42' },
+      body: { title: 'Travesia editada' },
+      headers: {},
+      get: () => undefined,
+      user: { userId: 1, role: 'superuser' },
+    };
+    const res = makeRes();
+    await handler(req, res, jest.fn());
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Event updated successfully' })
+    );
+
+    const after = await callImageRoute({ id: '42' });
+    expect(after.headers['X-Image-Cache']).toBe('MISS');
+    expect(mockGetImage).toHaveBeenCalledTimes(2);
   });
 });

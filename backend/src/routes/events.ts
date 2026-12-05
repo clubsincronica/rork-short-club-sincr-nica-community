@@ -4,6 +4,7 @@ import { eventQueries } from '../models/database-sqljs';
 import { authenticateJWT } from '../middleware/security';
 import { resolveCurrentRole } from '../middleware/roles';
 import { isPublicImageUrl, storedImageBytes, requestOrigin, absoluteImageUrl } from '../services/image-url';
+import { getCachedImage, setCachedImage, invalidateImageCache } from '../services/image-cache';
 import { geocodeAddress } from '../services/geocode';
 
 const router = express.Router();
@@ -72,6 +73,7 @@ router.post(
             });
 
             const result = await eventQueries.createEvent(eventData);
+            invalidateImageCache();
             res.status(201).json({
                 message: 'Event created',
                 id: result.lastID,
@@ -125,6 +127,19 @@ router.get('/:id/image', async (req, res) => {
             return res.status(400).json({ error: 'Invalid event id' });
         }
 
+        // Caché en memoria: la foto ya decodificada se sirve sin volver a
+        // tironear la columna a Neon (cada lectura en frío cuesta ~1,75 MB
+        // de la cuota de transferencia del plan Free — DNR 87).
+        // `X-Image-Cache` deja visible en prod si el HIT está funcionando.
+        const cached = getCachedImage(id);
+        if (cached) {
+            res.set('Content-Type', cached.mime);
+            res.set('Cache-Control', 'public, max-age=86400');
+            res.set('Content-Length', String(cached.buffer.length));
+            res.set('X-Image-Cache', 'HIT');
+            return res.send(cached.buffer);
+        }
+
         const stored = await eventQueries.getImage(id);
         if (!stored) return res.status(404).json({ error: 'Event has no image' });
 
@@ -136,9 +151,11 @@ router.get('/:id/image', async (req, res) => {
         const decoded = storedImageBytes(stored);
         if (!decoded) return res.status(404).json({ error: 'Stored image is not valid' });
 
+        setCachedImage(id, decoded.mime, decoded.buffer);
         res.set('Content-Type', decoded.mime);
         res.set('Cache-Control', 'public, max-age=86400');
         res.set('Content-Length', String(decoded.buffer.length));
+        res.set('X-Image-Cache', 'MISS');
         return res.send(decoded.buffer);
     } catch (error: any) {
         console.error('Error serving event image:', error);
@@ -179,6 +196,7 @@ router.put('/:id', authenticateJWT, async (req: any, res: express.Response) => {
         }
 
         await eventQueries.updateEvent(id, payload);
+        invalidateImageCache();
         res.json({ message: 'Event updated successfully' });
     } catch (error: any) {
         console.error('Error updating event:', error);
@@ -205,6 +223,7 @@ router.delete('/:id', authenticateJWT, async (req: any, res: express.Response) =
         }
 
         await eventQueries.deleteEvent(id);
+        invalidateImageCache();
         res.json({ message: 'Event deleted successfully' });
     } catch (error: any) {
         console.error('Error deleting event:', error);
