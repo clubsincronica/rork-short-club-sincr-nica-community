@@ -119,7 +119,12 @@ export default function AdminScreen() {
         return (
             <View style={styles.container}>
                 <View style={styles.errorContainer}>
-                    <Shield size={48} color={Colors.error} />
+                    {/* `Colors.error` (#b32611) es un rojo de RELLENO: sobre el
+                        fondo oscuro da 2.68:1 y el ícono queda ilegible
+                        (WCAG 1.4.11 pide 3:1 para elementos no textuales).
+                        `Colors.danger` (#ff9a85) es el rojo legible sobre
+                        fondo oscuro. */}
+                    <Shield size={48} color={Colors.danger} />
                     <Text style={styles.errorTitle}>Acceso Denegado</Text>
                     <Text style={styles.errorText}>{error}</Text>
                     <Text style={styles.errorHint}>
@@ -482,7 +487,9 @@ const styles = StyleSheet.create({
     errorTitle: {
         fontSize: 20,
         fontWeight: '700',
-        color: Colors.error,
+        // Mismo motivo que el ícono: sobre fondo oscuro el rojo de relleno
+        // (#b32611) no llega al 3:1 mínimo.
+        color: Colors.danger,
         marginTop: 16,
     },
     errorText: {
