@@ -7,7 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
-  TextInput,
   Switch,
   Alert,
   ActivityIndicator,
@@ -43,26 +42,14 @@ import { useUser } from '@/hooks/user-store';
 import { Colors, Gradients } from '@/constants/colors';
 import { formatPrice } from '@/constants/currency';
 import { formatDateAR, MONTHS_ES } from '@/utils/date';
-import { DateField } from '@/components/DateField';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CalendarEvent, ServiceCategory } from '@/types/user';
+import { CalendarEvent } from '@/types/user';
 import { router } from 'expo-router';
 
 const WEEKDAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-];
-
-const SERVICE_CATEGORIES: { value: ServiceCategory; label: string }[] = [
-  { value: 'yoga', label: 'Yoga' },
-  { value: 'meditation', label: 'Meditación' },
-  { value: 'healing', label: 'Sanación' },
-  { value: 'coaching', label: 'Coaching' },
-  { value: 'therapy', label: 'Terapia' },
-  { value: 'nutrition', label: 'Nutrición' },
-  { value: 'energy-work', label: 'Trabajo Energético' },
-  { value: 'spiritual-guidance', label: 'Guía Espiritual' },
 ];
 
 export default function CalendarScreen() {
@@ -75,8 +62,6 @@ export default function CalendarScreen() {
     cartTotal,
     settings,
     isLoading,
-    addEvent,
-    updateEvent,
     deleteEvent,
     addToCart,
     removeFromCart,
@@ -89,22 +74,7 @@ export default function CalendarScreen() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [viewMode, setViewMode] = useState<'calendar' | 'myEvents' | 'reservations' | 'settings'>('calendar');
-  const [isEventModalVisible, setIsEventModalVisible] = useState(false);
   const [isCartModalVisible, setIsCartModalVisible] = useState(false);
-  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
-  const [eventForm, setEventForm] = useState({
-    title: '',
-    description: '',
-    category: 'yoga' as ServiceCategory,
-    date: '',
-    startTime: '',
-    endTime: '',
-    location: '',
-    isOnline: false,
-    maxParticipants: 10,
-    price: 0,
-    tags: '',
-  });
 
   const selectedDateString = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`;
   const eventsForSelectedDate = useEventsForDate(selectedDateString);
@@ -144,68 +114,6 @@ export default function CalendarScreen() {
 
   const handleNextMonth = () => {
     setCurrentMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1));
-  };
-
-  const handleCreateEvent = async () => {
-    if (!currentUser || !canManageEvents(currentUser)) {
-      Alert.alert('Permiso Requerido', 'Solo las cuentas del club y los proveedores de servicios pueden crear eventos.');
-      return;
-    }
-
-    if (!eventForm.title || !eventForm.date || !eventForm.startTime || !eventForm.endTime) {
-      Alert.alert('Error', 'Por favor completa todos los campos requeridos.');
-      return;
-    }
-
-    const newEvent = await addEvent({
-      providerId: currentUser.id,
-      title: eventForm.title,
-      description: eventForm.description,
-      category: eventForm.category,
-      date: eventForm.date,
-      startTime: eventForm.startTime,
-      endTime: eventForm.endTime,
-      location: eventForm.location,
-      isOnline: eventForm.isOnline,
-      maxParticipants: eventForm.maxParticipants,
-      price: eventForm.price,
-      tags: eventForm.tags.split(',').map(t => t.trim()).filter(t => t),
-    }).catch((error: any) => {
-      Alert.alert('Error', error?.message || 'No se pudo crear el evento.');
-      return null;
-    });
-
-    if (newEvent) {
-      setIsEventModalVisible(false);
-      resetEventForm();
-      Alert.alert('Éxito', 'Evento creado exitosamente.');
-    }
-  };
-
-  const handleUpdateEvent = async () => {
-    if (!editingEvent) return;
-
-    await updateEvent(editingEvent.id, {
-      title: eventForm.title,
-      description: eventForm.description,
-      category: eventForm.category,
-      date: eventForm.date,
-      startTime: eventForm.startTime,
-      endTime: eventForm.endTime,
-      location: eventForm.location,
-      isOnline: eventForm.isOnline,
-      maxParticipants: eventForm.maxParticipants,
-      price: eventForm.price,
-      tags: eventForm.tags.split(',').map(t => t.trim()).filter(t => t),
-    }).catch((error: any) => {
-      Alert.alert('Error', error?.message || 'No se pudo actualizar el evento.');
-      return null;
-    });
-
-    setIsEventModalVisible(false);
-    setEditingEvent(null);
-    resetEventForm();
-    Alert.alert('Éxito', 'Evento actualizado exitosamente.');
   };
 
   const handleDeleteEvent = (eventId: string) => {
@@ -279,45 +187,6 @@ export default function CalendarScreen() {
     confirmed: 'Confirmada',
     rejected: 'Rechazada',
     cancelled: 'Cancelada',
-  };
-
-  const resetEventForm = () => {
-    setEventForm({
-      title: '',
-      description: '',
-      category: 'yoga',
-      date: selectedDateString,
-      startTime: '',
-      endTime: '',
-      location: '',
-      isOnline: false,
-      maxParticipants: 10,
-      price: 0,
-      tags: '',
-    });
-  };
-
-  const openEventModal = (event?: CalendarEvent) => {
-    if (event) {
-      setEditingEvent(event);
-      setEventForm({
-        title: event.title,
-        description: event.description,
-        category: event.category,
-        date: event.date,
-        startTime: event.startTime,
-        endTime: event.endTime,
-        location: event.location || '',
-        isOnline: event.isOnline,
-        maxParticipants: event.maxParticipants,
-        price: event.price,
-        tags: event.tags.join(', '),
-      });
-    } else {
-      setEditingEvent(null);
-      resetEventForm();
-    }
-    setIsEventModalVisible(true);
   };
 
   const renderCalendarDay = (date: Date) => {
@@ -406,7 +275,16 @@ export default function CalendarScreen() {
                   y no "botón". Además permite verificar en los tests que el
                   lápiz NO aparece sobre eventos ajenos. */}
               <TouchableOpacity
-                onPress={() => openEventModal(item)}
+                onPress={() =>
+                  router.push({
+                    pathname: '/create-action',
+                    // Mismo camino que usa Mi Tablero: editor unificado con
+                    // foto, punto de encuentro y horarios (2026-12-06: el
+                    // modal local de edición se unificó con `create-action`).
+                    // El id va como STRING (DNR 3): la API lo devuelve numérico.
+                    params: { itemId: String(item.id), itemType: 'event' },
+                  })
+                }
                 accessibilityRole="button"
                 accessibilityLabel={`Editar ${item.title}`}
               >
@@ -643,7 +521,7 @@ export default function CalendarScreen() {
                 {canManageEvents(currentUser) && (
                   <TouchableOpacity
                     style={styles.createFirstEventButton}
-                    onPress={() => openEventModal()}
+                    onPress={() => router.push('/create-action?type=event')}
                   >
                     <Text style={styles.createFirstEventText}>Crear mi primer evento</Text>
                   </TouchableOpacity>
@@ -809,169 +687,6 @@ export default function CalendarScreen() {
           </View>
         </TouchableOpacity>
       )}
-
-      {/* Event Creation/Edit Modal */}
-      <Modal
-        visible={isEventModalVisible}
-        animationType="slide"
-        transparent={true}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                {editingEvent ? 'Editar Evento' : 'Crear Evento'}
-              </Text>
-              <TouchableOpacity onPress={() => setIsEventModalVisible(false)}>
-                <X size={24} color={Colors.textLight} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={styles.modalBody}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Título *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={eventForm.title}
-                  onChangeText={(text) => setEventForm({ ...eventForm, title: text })}
-                  placeholder="Nombre del evento"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Descripción</Text>
-                <TextInput
-                  style={[styles.input, styles.textArea]}
-                  value={eventForm.description}
-                  onChangeText={(text) => setEventForm({ ...eventForm, description: text })}
-                  placeholder="Describe tu evento..."
-                  multiline
-                  numberOfLines={4}
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Categoría</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {SERVICE_CATEGORIES.map(cat => (
-                    <TouchableOpacity
-                      key={cat.value}
-                      style={[
-                        styles.categoryChip,
-                        eventForm.category === cat.value && styles.categoryChipActive,
-                      ]}
-                      onPress={() => setEventForm({ ...eventForm, category: cat.value })}
-                    >
-                      <Text
-                        style={[
-                          styles.categoryChipText,
-                          eventForm.category === cat.value && styles.categoryChipTextActive,
-                        ]}
-                      >
-                        {cat.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-
-              <View style={styles.inputRow}>
-                <View style={[styles.inputGroup, styles.inputGroupHalf]}>
-                  <DateField
-                    label="Fecha *"
-                    value={eventForm.date}
-                    onChange={(text) => setEventForm({ ...eventForm, date: text })}
-                  />
-                </View>
-                <View style={[styles.inputGroup, styles.inputGroupHalf]}>
-                  <Text style={styles.inputLabel}>Precio (ARS)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={eventForm.price.toString()}
-                    onChangeText={(text) => setEventForm({ ...eventForm, price: parseFloat(text) || 0 })}
-                    placeholder="0"
-                    keyboardType="numeric"
-                  />
-                </View>
-              </View>
-
-              <View style={styles.inputRow}>
-                <View style={[styles.inputGroup, styles.inputGroupHalf]}>
-                  <Text style={styles.inputLabel}>Hora Inicio *</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={eventForm.startTime}
-                    onChangeText={(text) => setEventForm({ ...eventForm, startTime: text })}
-                    placeholder="HH:MM"
-                  />
-                </View>
-                <View style={[styles.inputGroup, styles.inputGroupHalf]}>
-                  <Text style={styles.inputLabel}>Hora Fin *</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={eventForm.endTime}
-                    onChangeText={(text) => setEventForm({ ...eventForm, endTime: text })}
-                    placeholder="HH:MM"
-                  />
-                </View>
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Ubicación</Text>
-                <TextInput
-                  style={styles.input}
-                  value={eventForm.location}
-                  onChangeText={(text) => setEventForm({ ...eventForm, location: text })}
-                  placeholder="Dirección o enlace online"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Máx. Participantes</Text>
-                <TextInput
-                  style={styles.input}
-                  value={eventForm.maxParticipants.toString()}
-                  onChangeText={(text) => setEventForm({ ...eventForm, maxParticipants: parseInt(text) || 1 })}
-                  placeholder="10"
-                  keyboardType="numeric"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Etiquetas (separadas por comas)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={eventForm.tags}
-                  onChangeText={(text) => setEventForm({ ...eventForm, tags: text })}
-                  placeholder="relajación, principiantes, etc."
-                />
-              </View>
-
-              <View style={styles.switchGroup}>
-                <View style={styles.switchLeft}>
-                  <Globe size={20} color={Colors.text} />
-                  <Text style={styles.switchLabel}>Evento Online</Text>
-                </View>
-                <Switch
-                  value={eventForm.isOnline}
-                  onValueChange={(value) => setEventForm({ ...eventForm, isOnline: value })}
-                  trackColor={{ false: Colors.border, true: Colors.primary }}
-                  thumbColor={Colors.white}
-                />
-              </View>
-            </ScrollView>
-
-            <TouchableOpacity
-              style={styles.saveButton}
-              onPress={editingEvent ? handleUpdateEvent : handleCreateEvent}
-            >
-              <Text style={styles.saveButtonText}>
-                {editingEvent ? 'Actualizar Evento' : 'Crear Evento'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
 
       {/* Cart Modal */}
       <Modal

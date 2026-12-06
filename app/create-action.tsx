@@ -459,7 +459,13 @@ export default function CreateActionScreen() {
           lodgingType: existingItem.type || '',
           maxGuests: existingItem.maxGuests?.toString() || '4',
           amenities: existingItem.amenities || [],
-          images: existingItem.images || [],
+          // Los eventos traen la foto en `image` (string), no en `images`
+          // (array, es de productos/alojamientos). Sin este fallback, editar
+          // un evento mostraba el campo de foto VACÍO aunque tuviera foto
+          // (2026-12-06: se unificó la edición del calendario con este flow).
+          images:
+            existingItem.images ||
+            (existingItem.image ? [existingItem.image] : []),
           // Common
           category: existingItem.category || '',
           location: existingItem.location || '',
@@ -637,11 +643,17 @@ export default function CreateActionScreen() {
           'conferencias': 'coaching'
         };
 
+        // Si `category` NO es un chip del paso 1 (p. ej. al editar un evento
+        // que ya tenía `meditation`/`yoga` guardado), se manda TAL CUAL:
+        // antes caía en el fallback `'meditation'` y editar un evento
+        // cambiaba su categoría en silencio (2026-12-06).
+        const mappedCategory = categoryMap[actionData.category] || actionData.category || 'meditation';
+
         const calendarEvent = {
           providerId: currentUser.id,
           title: actionData.title.trim(),
           description: actionData.description.trim(),
-          category: categoryMap[actionData.category] || 'meditation',
+          category: mappedCategory,
           date: normalizedDate,
           startTime: actionData.eventTime,
           endTime: actionData.eventEndTime || calculateEndTime(actionData.eventTime, parseInt(actionData.duration) || 60),
