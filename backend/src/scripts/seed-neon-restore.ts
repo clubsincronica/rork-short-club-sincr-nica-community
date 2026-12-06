@@ -205,6 +205,20 @@ const EVENTS = [
 const COMMISSION_RATE = '0.02';
 
 /**
+ * Columnas de contenido de `events` que la app permite editar (título,
+ * precio, ubicación, categoría, horarios, cupos, geo…). En una re-corrida
+ * del seed sobre una base VIVA no se pisan: sólo se rellena con el valor
+ * sembrado lo que esté vacío. Foto y descripción ya tenían este criterio.
+ * `created_at`/`updated_at` van incluidos para no atrasar marcas de tiempo.
+ */
+const PRESERVE_EVENT_COLS = [
+  'title', 'category', 'start_time', 'end_time', 'date', 'location',
+  'is_online', 'max_participants', 'current_participants', 'price',
+  'tags', 'status', 'latitude', 'longitude', 'meeting_point',
+  'include_location_in_email', 'created_at', 'updated_at',
+] as const;
+
+/**
  * Ruta de la foto del evento #26.
  *
  * `npm run build` no copia archivos no-TS a `dist/`, así que se buscan las
@@ -294,6 +308,15 @@ async function main(): Promise<void> {
 
   // 2) Usuarios (IDs originales, contraseña nueva).
   const genericHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+  // Re-corrida sobre una base viva: conservar el perfil que cada quien
+  // editó en la app (nombre, bio, ubicación, interesos) y no atrasar su
+  // `updated_at`. Credenciales y rol sí se reponen a los valores del seed:
+  // eso es exactamente lo que un restore debe garantizar.
+  const existingUsers = new Map<number, Record<string, unknown>>();
+  const existingUserRows = (await query(
+    `SELECT id, name, bio, location, interests, updated_at FROM users WHERE id IN (${USERS.map((u) => u.id).join(', ')})`
+  )) as Array<Record<string, unknown>>;
+  for (const r of existingUserRows) existingUsers.set(Number(r.id), r);
   for (const u of USERS) {
     const row: Record<string, unknown> = {
       id: u.id,
@@ -308,6 +331,13 @@ async function main(): Promise<void> {
       created_at: u.createdAt,
       updated_at: u.createdAt,
     };
+    const existing = existingUsers.get(u.id);
+    if (existing) {
+      for (const col of ['name', 'bio', 'location', 'interests', 'updated_at']) {
+        const v = existing[col];
+        if (v !== null && v !== undefined && v !== '') row[col] = v;
+      }
+    }
     await upsert('users', row);
     console.log(`  usuario #${u.id} ${u.email} (${u.role})`);
   }
@@ -329,14 +359,21 @@ async function main(): Promise<void> {
   // (DNR 87/DNR 92 — la foto en la base es lo que quema la cuota).
   // Igual criterio para la descripción: si ya hay una, se conserva (el 06/12
   // Mati restauró foto y descripción del #33 por la app).
+  // Todo el contenido de la fila, no sólo foto/descripción: en una
+  // re-corrida sobre una base viva hay que conservar lo que Mati editó
+  // desde la app (título, precio, ubicación, horarios, cupos…).
   const currentRows = (await query(
-    `SELECT id, image, description FROM events WHERE id IN (26, 33)`
-  )) as Array<{ id: number; image: string | null; description: string | null }>;
-  const currentById = new Map<number, { image: string | null; description: string | null }>();
+    `SELECT id, image, description, title, category, start_time, end_time, date,
+            location, is_online, max_participants, current_participants, price,
+            tags, status, latitude, longitude, meeting_point,
+            include_location_in_email, created_at, updated_at
+     FROM events WHERE id IN (26, 33)`
+  )) as Array<Record<string, unknown>>;
+  const currentById = new Map<number, Record<string, unknown>>();
   for (const row of currentRows) {
-    currentById.set(row.id, { image: row.image, description: row.description });
+    currentById.set(Number(row.id), row);
   }
-  const existingImage26 = currentById.get(26)?.image ?? null;
+  const existingImage26 = (currentById.get(26)?.image as string | null) ?? null;
   const keepExternalImage26 = isPublicImageUrl(existingImage26);
   if (keepExternalImage26) {
     console.log(`[seed] evento #26 ya tiene la foto en el CDN: ${existingImage26}`);
@@ -346,14 +383,26 @@ async function main(): Promise<void> {
     const row: Record<string, unknown> = { ...ev };
     const current = currentById.get(ev.id);
 
+    // Re-corrida sobre una base viva: el contenido real manda. El 06/12
+    // Mati renombró los dos eventos, les puso precio $16.000 y configuró
+    // la recurrencia desde la app — un upsert ciego volvería todo al
+    // estado del dump del 04/12. El seed sólo rellena vacíos.
+    if (current) {
+      for (const col of PRESERVE_EVENT_COLS) {
+        const v = current[col];
+        if (v !== null && v !== undefined && v !== '') row[col] = v;
+      }
+    }
+
     // Foto: si ya está en el CDN, se conserva; si no, se siembra el valor del seed.
     if (ev.id === 26) row.image = keepExternalImage26 ? existingImage26 : event26Image;
-    else if (current && isPublicImageUrl(current.image)) row.image = current.image;
+    else if (current && isPublicImageUrl(current.image as string | null)) row.image = current.image;
     else row.image = null;
 
     // Descripción: si ya hay una, se conserva (no pisar contenido real).
-    if (current?.description && current.description.trim()) {
-      row.description = current.description;
+    const existingDescription = current?.description as string | null;
+    if (existingDescription && existingDescription.trim()) {
+      row.description = existingDescription;
     }
     await upsert('events', row);
     console.log(
@@ -400,9 +449,15 @@ async function main(): Promise<void> {
   // `>=` y no `===`: los usuarios pueden crearse por la app después del seed
   // (el 06/12 había 9: los 8 sembrados + Leandro, id 39). Lo que importa es
   // que estén los 8 originales, no que no haya nadie más.
+  // `rootsOk` en vez de `events.length === 2` (DNR 94): desde el 06/12 la
+  // base tiene las dos series MATERIALIZADAS por la edición desde la app
+  // (28 filas: 9 miércoles + 19 lunes/viernes) — un conteo exacto haría
+  // tronar un re-seed perfectamente sano. Lo que importa es que existan
+  // las dos raíces (#26 y #33) con su contenido.
+  const rootsOk = [26, 33].every((id) => events.some((e) => e.id === id));
   const ok =
     users[0]?.n >= USERS.length &&
-    events.length === 2 &&
+    rootsOk &&
     commission[0]?.value === COMMISSION_RATE;
   if (!ok) throw new Error('La verificación no cerró: revisar arriba.');
 
