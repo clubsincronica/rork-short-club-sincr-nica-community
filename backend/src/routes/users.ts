@@ -30,11 +30,6 @@ const router = express.Router();
 router.post('/auth', authLimiter, validateAuth, handleValidationErrors, async (req: Request, res: Response) => {
   try {
     let { email, password, name, avatar, bio, location, latitude, longitude, phone, website, interests, services, isHost } = req.body;
-    console.log(`[AUTH DEBUG] Received login request for email: '${email}'`);
-    // Log the request body for debugging — NEVER the plaintext password (DNR: no loggear secretos)
-    const { password: _pw, ...safeBody } = req.body || {};
-    void _pw;
-    console.log('[AUTH DEBUG] Request body (sin password):', safeBody);
 
     // Default coordinates if not provided (so users are always discoverable)
     if (latitude === undefined || latitude === null) {
@@ -65,12 +60,6 @@ router.post('/auth', authLimiter, validateAuth, handleValidationErrors, async (r
       return res.status(403).json({ error: 'This user is blocked. Please use matias.cazeaux@gmail.com.' });
     }
     if (!user) {
-      // Extra debug: If the login request is for matias.cazeaux@gmail.com, log if the no-dot user is being created
-      if (email === 'matias.cazeaux@gmail.com') {
-        console.log(`[AUTH DEBUG] Login request for matias.cazeaux@gmail.com. No user found, creating new user.`);
-      } else {
-        console.log(`[AUTH DEBUG] No user found for email: '${email}'. Creating new user.`);
-      }
       // Create new user (even if password is blank)
       const passwordHash = password ? await bcrypt.hash(password, 10) : '';
       // Avatar al CDN de Cloudinary (si está configurado): la base guarda
@@ -95,8 +84,6 @@ router.post('/auth', authLimiter, validateAuth, handleValidationErrors, async (r
       );
       user = await userQueries.getUserById(result.lastID);
       isNewUser = true;
-      console.log(`[AUTH DEBUG] Created new user: ${JSON.stringify(toPublicUser(user))}`);
-      console.log(`[AUTH DEBUG] Email used for user creation: '${email}'`);
     } else {
       // Existing user: enforce password rules
       if (user.password_hash && user.password_hash.length > 0) {
@@ -129,7 +116,6 @@ router.post('/auth', authLimiter, validateAuth, handleValidationErrors, async (r
       email: user.email,
       role: user.role || 'user'
     }, jwtSecret, { expiresIn: '30d' });
-    console.log(`[AUTH DEBUG] Email returned in token: '${user.email}'`);
     res.json({ user: toPublicUser(user), token, isNewUser });
   } catch (error) {
     console.error('Auth error:', error);
