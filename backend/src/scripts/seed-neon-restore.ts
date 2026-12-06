@@ -327,19 +327,34 @@ async function main(): Promise<void> {
   // Si la foto del #26 ya está en el CDN (URL http(s)), NO se vuelve a
   // guardar como data-URI: re-sembrar no debe devolver la imagen a Neon
   // (DNR 87/DNR 92 — la foto en la base es lo que quema la cuota).
-  const currentEvent26 = (await query(
-    `SELECT image FROM events WHERE id = 26`
-  )) as Array<{ image: string | null }>;
-  const existingImage = currentEvent26[0]?.image ?? null;
-  const keepExternalImage = isPublicImageUrl(existingImage);
-  if (keepExternalImage) {
-    console.log(`[seed] evento #26 ya tiene la foto en el CDN: ${existingImage}`);
+  // Igual criterio para la descripción: si ya hay una, se conserva (el 06/12
+  // Mati restauró foto y descripción del #33 por la app).
+  const currentRows = (await query(
+    `SELECT id, image, description FROM events WHERE id IN (26, 33)`
+  )) as Array<{ id: number; image: string | null; description: string | null }>;
+  const currentById = new Map<number, { image: string | null; description: string | null }>();
+  for (const row of currentRows) {
+    currentById.set(row.id, { image: row.image, description: row.description });
+  }
+  const existingImage26 = currentById.get(26)?.image ?? null;
+  const keepExternalImage26 = isPublicImageUrl(existingImage26);
+  if (keepExternalImage26) {
+    console.log(`[seed] evento #26 ya tiene la foto en el CDN: ${existingImage26}`);
   }
 
   for (const ev of EVENTS) {
     const row: Record<string, unknown> = { ...ev };
-    if (ev.id === 26) row.image = keepExternalImage ? existingImage : event26Image;
+    const current = currentById.get(ev.id);
+
+    // Foto: si ya está en el CDN, se conserva; si no, se siembra el valor del seed.
+    if (ev.id === 26) row.image = keepExternalImage26 ? existingImage26 : event26Image;
+    else if (current && isPublicImageUrl(current.image)) row.image = current.image;
     else row.image = null;
+
+    // Descripción: si ya hay una, se conserva (no pisar contenido real).
+    if (current?.description && current.description.trim()) {
+      row.description = current.description;
+    }
     await upsert('events', row);
     console.log(
       `  evento #${ev.id} "${ev.title}" ${ev.date} (foto: ${
@@ -382,8 +397,11 @@ async function main(): Promise<void> {
   console.log(`  products = ${(await query(`SELECT COUNT(*)::int AS n FROM products`))[0].n} (esperado 0)`);
   console.log(`  services = ${(await query(`SELECT COUNT(*)::int AS n FROM services`))[0].n} (esperado 0)`);
 
+  // `>=` y no `===`: los usuarios pueden crearse por la app después del seed
+  // (el 06/12 había 9: los 8 sembrados + Leandro, id 39). Lo que importa es
+  // que estén los 8 originales, no que no haya nadie más.
   const ok =
-    users[0]?.n === USERS.length &&
+    users[0]?.n >= USERS.length &&
     events.length === 2 &&
     commission[0]?.value === COMMISSION_RATE;
   if (!ok) throw new Error('La verificación no cerró: revisar arriba.');
